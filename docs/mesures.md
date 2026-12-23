@@ -43,8 +43,7 @@ code d'Abysse : 527 relevés en 60 s, 0 écart. La barre est ensuite rendue (`vu
 - Témoin avant masquage : Win+T fait remonter la barre, visible, et le point en son centre lui appartient.
 - Pendant le masquage, Win+T à 15, 30 et 45 s : elle remonte aussi, mais reste transparente. Les trois captures sont
   identiques et montrent la fenêtre du dessous ; le point au centre appartient à cette fenêtre (`WindowFromPoint`).
-- Non essayé : la remontée par la souris au bord de l'écran, un vrai clic, un programme en plein écran, une durée plus
-  longue.
+- Non essayé : un programme en plein écran, une durée plus longue. La souris a son essai plus bas.
 
 ## 2026-12-23 : retour de la vraie barre sans masquage automatique, build 26300
 
@@ -98,9 +97,18 @@ une fois, de 70 à 60 %, sur secteur et sans droit administrateur.
 - Non essayé : l'essai tué pendant la baisse, l'essai et le filet tués ensemble (la luminosité resterait basse, les
   touches du clavier la remontent), un passage secteur ou batterie pendant la baisse.
 
+## 2026-12-23 : souris au bord de l'écran, barre masquée, build 26300
+
+`abysse --masquer-barre`, lancé et observé par l'auteur, origine 1. Consigne : une fenêtre agrandie, la souris poussée au
+bord bas, puis un clic à la place du bouton Démarrer et d'une icône.
+
+- L'auteur confirme que la barre est restée invisible et n'a pas réagi au clic. Aucun relevé automatique.
+- Masquée 33 s d'après le journal, puis rendue par `abysse-garde --rendre` pendant qu'Abysse tournait encore : Abysse
+  s'est arrêté, et l'état relu est `vue=Visible etat=1 fichier=non`.
+
 ## Reste à mesurer, après accord
 
-- la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur).
+- le redémarrage d'Explorer pendant le masquage : la barre recréée doit être masquée à nouveau, puis rendue.
 
 ## Limites connues
 

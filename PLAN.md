@@ -5,7 +5,7 @@
 - Phase 1 codée : état d'origine, garde, reprise et masquage (`abysse --masquer-barre`, éteint par défaut). Les six cas
   de retour passent sur une fausse barre et sur la **vraie**, avec et sans masquage automatique d'origine
   (`tools/essai-origine.ps1` pour le second cas). Masquée 60 s, la vraie barre le reste, même quand Win+T la fait
-  remonter (`tools/mesure-tenue.ps1`).
+  remonter (`tools/mesure-tenue.ps1`). À la souris, l'auteur ne la voit pas revenir et elle ne réagit pas au clic.
 - Espace réservé en bord d'écran : Windows le rend seul en moins de 0,3 s si le programme est tué
   (`tools/mesure-espace.ps1`). Le garde n'a rien à faire pour un Abysse mort ; un Abysse figé reste à essayer.
 - Identité des fenêtres, musique et luminosité sont lisibles ; la luminosité s'écrit aussi sans administrateur
