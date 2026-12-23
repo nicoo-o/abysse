@@ -1,6 +1,8 @@
-//! Essai en lecture seule : la luminosité de l'écran intégré est-elle lisible sans droit administrateur ?
+//! Essai : la luminosité de l'écran intégré est-elle lisible et réglable sans droit administrateur ?
 //!
-//! Deux voies : le périphérique `\\.\LCD`, dont la lecture est documentée comme retirée, et WMI, qui la remplace.
+//! Deux voies de lecture : le périphérique `\\.\LCD`, dont la lecture est documentée comme retirée, et WMI, qui la
+//! remplace. Sans argument, l'essai ne fait que lire. Avec `--ecrire`, il réécrit par WMI la valeur lue juste avant :
+//! il prouve que l'appel passe sans erreur, pas qu'une autre valeur change l'écran.
 
 use std::error::Error;
 use std::ffi::c_void;
@@ -20,8 +22,8 @@ use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::Wmi::{
-    IWbemLocator, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_S_TIMEDOUT,
-    WbemLocator,
+    IWbemClassObject, IWbemLocator, IWbemServices, WBEM_FLAG_FORWARD_ONLY,
+    WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_GENERIC_FLAG_TYPE, WBEM_S_TIMEDOUT, WbemLocator,
 };
 use windows::core::{BSTR, w};
 
@@ -61,10 +63,7 @@ fn par_peripherique() -> windows::core::Result<DISPLAY_BRIGHTNESS> {
     Ok(valeur)
 }
 
-fn par_wmi() -> windows::core::Result<Vec<u8>> {
-    use windows::Win32::Foundation::E_FAIL;
-    use windows::core::Error;
-
+fn services_wmi() -> windows::core::Result<IWbemServices> {
     // SAFETY: COM est démarré sur ce fil et la classe correspond à l'interface.
     let localisateur: IWbemLocator =
         unsafe { CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER) }?;
@@ -94,16 +93,26 @@ fn par_wmi() -> windows::core::Result<Vec<u8>> {
             EOAC_NONE,
         )
     }?;
-    // SAFETY: requête constante et valide.
+    Ok(services)
+}
+
+fn objets_wmi(
+    services: &IWbemServices,
+    requete: &str,
+) -> windows::core::Result<Vec<IWbemClassObject>> {
+    use windows::Win32::Foundation::E_FAIL;
+    use windows::core::Error;
+
+    // SAFETY: `services` est un proxy valide et les deux chaînes vivent pendant l'appel.
     let reponses = unsafe {
         services.ExecQuery(
             &BSTR::from("WQL"),
-            &BSTR::from("SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active=TRUE"),
+            &BSTR::from(requete),
             WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
             None,
         )
     }?;
-    let mut valeurs = Vec::new();
+    let mut trouves = Vec::new();
     loop {
         let mut objets = [None];
         let mut rendus = 0;
@@ -115,19 +124,113 @@ fn par_wmi() -> windows::core::Result<Vec<u8>> {
         }
         issue.ok()?;
         let [Some(objet)] = objets else {
-            return Ok(valeurs);
+            return Ok(trouves);
         };
+        trouves.push(objet);
+    }
+}
+
+fn par_wmi() -> windows::core::Result<Vec<u8>> {
+    let requete = "SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active=TRUE";
+    let mut valeurs = Vec::new();
+    for objet in objets_wmi(&services_wmi()?, requete)? {
         let mut valeur = VARIANT::default();
         // SAFETY: `valeur` est un VARIANT vide, libéré par son `Drop`.
         unsafe { objet.Get(w!("CurrentBrightness"), 0, &raw mut valeur, None, None) }?;
         // WMI rend un uint8 sous le type VT_UI1.
         valeurs.push(u16::try_from(&valeur)? as u8);
     }
+    Ok(valeurs)
 }
 
-fn main() -> Result<(), Box<dyn Error>> {
-    // SAFETY: premier appel COM de ce fil, qui vit jusqu'à la fin du programme.
-    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+/// Valeur en place, si les deux voies sont d'accord pour un écran unique. Sinon, rien ne doit être écrit.
+fn valeur_sure() -> Result<u8, Box<dyn Error>> {
+    let lue = par_peripherique()?;
+    let peripherique = match lue.ucDisplayPolicy {
+        1 => lue.ucACBrightness,
+        2 => lue.ucDCBrightness,
+        autre => return Err(format!("source d'alimentation inattendue : {autre}").into()),
+    };
+    match par_wmi()?[..] {
+        [wmi] if wmi == peripherique => Ok(wmi),
+        ref autres => Err(format!("périphérique {peripherique} %, WMI {autres:?} %").into()),
+    }
+}
+
+/// Réécrit la valeur déjà en place, puis la rend pour comparaison.
+fn reecrire() -> Result<u8, Box<dyn Error>> {
+    let services = services_wmi()?;
+    let requete = "SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE";
+    let ecrans = objets_wmi(&services, requete)?;
+    let [ecran] = &ecrans[..] else {
+        return Err(format!("{} écrans réglables au lieu d'un", ecrans.len()).into());
+    };
+    let mut chemin = VARIANT::default();
+    // SAFETY: `chemin` est un VARIANT vide, libéré par son `Drop`.
+    unsafe { ecran.Get(w!("__PATH"), 0, &raw mut chemin, None, None) }?;
+    let chemin = BSTR::try_from(&chemin)?;
+
+    let mut classe = None;
+    // SAFETY: nom de classe constant ; `classe` est une variable locale vide.
+    unsafe {
+        services.GetObject(
+            &BSTR::from("WmiMonitorBrightnessMethods"),
+            WBEM_GENERIC_FLAG_TYPE(0),
+            None,
+            Some(&raw mut classe),
+            None,
+        )
+    }?;
+    let classe: IWbemClassObject = classe.ok_or("classe WMI absente")?;
+    let (mut entree, mut sortie) = (None, None);
+    // SAFETY: nom de méthode constant ; `entree` et `sortie` sont des variables locales vides.
+    unsafe { classe.GetMethod(w!("WmiSetBrightness"), 0, &raw mut entree, &raw mut sortie) }?;
+    // SAFETY: `SpawnInstance` ne demande que l'indicateur réservé à zéro.
+    let parametres = unsafe {
+        entree
+            .ok_or("WmiSetBrightness sans paramètres")?
+            .SpawnInstance(0)
+    }?;
+
+    // Lue au dernier moment, pour ne pas défaire un réglage que l'auteur viendrait de changer.
+    let valeur = valeur_sure()?;
+    for (nom, nombre) in [(w!("Timeout"), 1), (w!("Brightness"), i32::from(valeur))] {
+        // SAFETY: nom constant ; le VARIANT vit pendant l'appel, qui le copie.
+        unsafe { parametres.Put(nom, 0, &VARIANT::from(nombre), 0) }?;
+    }
+    let mut resultat: Option<IWbemClassObject> = None;
+    let depart = Instant::now();
+    // SAFETY: `services` et `parametres` sont valides ; `resultat` est une variable locale vide.
+    unsafe {
+        services.ExecMethod(
+            &chemin,
+            &BSTR::from("WmiSetBrightness"),
+            WBEM_GENERIC_FLAG_TYPE(0),
+            None,
+            &parametres,
+            Some(&raw mut resultat),
+            None,
+        )
+    }?;
+    let duree = depart.elapsed().as_millis();
+    // Le HRESULT dit seulement que WMI a lancé la méthode : son propre résultat est à part.
+    let retour = match &resultat {
+        None => "aucun objet".to_owned(),
+        Some(objet) => {
+            let mut retour = VARIANT::default();
+            // SAFETY: `retour` est un VARIANT vide, libéré par son `Drop`.
+            unsafe { objet.Get(w!("ReturnValue"), 0, &raw mut retour, None, None) }?;
+            format!("{retour:?}")
+        }
+    };
+    println!(
+        "écriture : {valeur} % ({duree} ms), sortie déclarée : {}, retour : {retour}",
+        sortie.is_some()
+    );
+    Ok(valeur)
+}
+
+fn lire() {
     let depart = Instant::now();
     match par_peripherique() {
         Ok(v) => println!(
@@ -143,6 +246,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     match par_wmi() {
         Ok(v) => println!("WMI : {v:?} % ({} ms)", depart.elapsed().as_millis()),
         Err(e) => println!("WMI : {e}"),
+    }
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let ecrire = match std::env::args().nth(1).as_deref() {
+        None => false,
+        Some("--ecrire") => true,
+        Some(autre) => return Err(format!("argument inconnu : {autre}").into()),
+    };
+    // SAFETY: premier appel COM de ce fil, qui vit jusqu'à la fin du programme.
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+    lire();
+    if ecrire {
+        let ecrite = reecrire()?;
+        lire();
+        let relue = valeur_sure()?;
+        if relue != ecrite {
+            return Err(format!("{ecrite} % écrits, {relue} % relus").into());
+        }
+        println!("relecture : {relue} %, inchangée");
     }
     Ok(())
 }

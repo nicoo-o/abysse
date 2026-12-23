@@ -22,7 +22,7 @@ Trois lectures seules, lancées sans droit administrateur ni paquet MSIX.
   nécessaire.
 - **Luminosité** : le périphérique `\\.\LCD` répond en 45 µs, WMI (`WmiMonitorBrightness`) en 50 ms. La lecture par le
   périphérique est documentée comme retirée depuis Vista : la garder en premier choix demande WMI en repli.
-  L'écriture n'est pas essayée.
+  L'écriture est mesurée plus bas.
 
 ## 2026-12-23 : retour de la barre, sur une fausse barre
 
@@ -70,10 +70,25 @@ de l'écran (`ABM_NEW`, `ABM_SETPOS`), sans Abysse et sans toucher à la barre. 
 - Non essayé : un programme figé mais vivant (sa réserve devrait rester), un autre bord, plusieurs écrans, un
   redémarrage d'Explorer. Les retours de secours du script n'ont pas servi, donc leur effet n'est pas prouvé.
 
-## Reste à mesurer, sur la vraie barre et après accord
+## 2026-12-23 : écriture de la luminosité, build 26300
+
+`cargo run -p abysse-systeme --example luminosite -- --ecrire`, sans droit administrateur, sur secteur. L'essai réécrit
+par WMI (`WmiSetBrightness`) la valeur déjà en place, 70 %, et aucune autre.
+
+- Deux essais, appel passé sans erreur en 13 et 6 ms. Relu à 70 % par le périphérique et par WMI, puis, au premier essai, par PowerShell tout de suite
+  et 3 s après.
+- Réglages d'affichage du mode d'alimentation (`powercfg /query SCHEME_CURRENT SUB_VIDEO`) identiques avant et après.
+- **Portée** : `WmiSetBrightness` ne rend aucun résultat ici (ni sortie déclarée, ni objet), donc le seul signal est
+  l'absence d'erreur. Rien ne prouve encore qu'une autre valeur change l'écran : le code devra relire après écriture.
+- Selon la documentation, la valeur écrite tient jusqu'au prochain changement du mode d'alimentation (secteur ou
+  batterie, démarrage, reprise). Non essayé.
+- Le périphérique annonce la source « batterie » (2) alors que le PC est sur secteur : ne pas s'en servir pour choisir
+  entre ses deux valeurs, WMI donne la valeur active.
+
+## Reste à mesurer, après accord
 
 - la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur) ;
-- l'écriture de la luminosité, à la valeur déjà en place.
+- l'écriture d'une autre luminosité, avec retour à la valeur d'origine.
 
 ## Limites connues
 
