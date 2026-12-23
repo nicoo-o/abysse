@@ -1,0 +1,54 @@
+# Direction « Verre » : dock en verre dépoli ; les points ne servent qu'aux chiffres et aux témoins.
+#
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 22
+contour = 1
+
+[tailles]
+barre = 32
+icone = 48
+marge = 12
+ecart = 10
+temoin = 4
+temoin_actif = 12
+dessin = 44
+detachement = 0
+point = 3
+ombre = 14
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 500
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.45
+tuile = 0
+filet = 0.35
+lueur = 0
+ombre = 0.28
+monochrome = 0
+
+[clair]
+fond = "#F5F7FA"
+teinte = "#FFFFFF"
+encre = "#101418"
+accent = "#0A64C8"
+tuile = "#FFFFFF"
+filet = "#FFFFFF"
+ombre = "#000000"
+
+[sombre]
+fond = "#1E2126"
+teinte = "#14171C"
+encre = "#FFFFFF"
+accent = "#7CC0FF"
+tuile = "#2A2E35"
+filet = "#FFFFFF"
+ombre = "#000000"

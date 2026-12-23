@@ -16,8 +16,7 @@ use abysse_systeme::{build_windows, est_windows_11};
 
 const FERMETURE_MS: u32 = 10_000;
 
-const USAGE: &str =
-    "Usage : abysse [--masquer-barre | --quitter | --photo <dossier> [--fond <image>]]";
+const USAGE: &str = "Usage : abysse [--masquer-barre | --quitter | --photo <dossier> [--directions] [--fond <image>]]";
 
 fn main() -> ExitCode {
     let issue = std::env::args_os()
@@ -41,8 +40,9 @@ fn executer(arguments: &[String]) -> Result<(), Box<dyn Error>> {
         [] => demarrer(false),
         ["--masquer-barre"] => demarrer(true),
         ["--quitter"] => quitter(),
-        ["--photo", dossier] => photographier(dossier, None),
-        ["--photo", dossier, "--fond", fond] => photographier(dossier, Some(fond)),
+        ["--photo", dossier, ref options @ ..] if !dossier.starts_with("--") => {
+            photographier(dossier, options)
+        }
         _ => Err(USAGE.into()),
     }
 }
@@ -52,8 +52,20 @@ fn contexte() -> Result<Contexte, Box<dyn Error>> {
 }
 
 /// Ne touche à rien de Windows : ni verrou d'instance ni filet.
-fn photographier(dossier: &str, fond: Option<&str>) -> Result<(), Box<dyn Error>> {
-    for image in photo::prendre(Path::new(dossier), fond.map(Path::new))? {
+fn photographier(dossier: &str, options: &[&str]) -> Result<(), Box<dyn Error>> {
+    let (directions, fond) = match *options {
+        [] => (false, None),
+        ["--directions"] => (true, None),
+        ["--fond", fond] => (false, Some(fond)),
+        ["--directions", "--fond", fond] => (true, Some(fond)),
+        _ => return Err(USAGE.into()),
+    };
+    let prendre = if directions {
+        photo::prendre_directions
+    } else {
+        photo::prendre
+    };
+    for image in prendre(Path::new(dossier), fond.map(Path::new))? {
         println!("{}", image.display());
     }
     Ok(())

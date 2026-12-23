@@ -1,0 +1,54 @@
+# Direction « Profondeur » : bleu nuit, traits fins, lueur froide derrière l'élément actif.
+#
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 14
+contour = 1
+
+[tailles]
+barre = 34
+icone = 48
+marge = 14
+ecart = 12
+temoin = 3
+temoin_actif = 16
+dessin = 32
+detachement = 10
+point = 0
+ombre = 18
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 400
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.86
+tuile = 0.55
+filet = 0.32
+lueur = 0.6
+ombre = 0.45
+monochrome = 0
+
+[clair]
+fond = "#E4EBF5"
+teinte = "#E4EBF5"
+encre = "#0C1A30"
+accent = "#1467D6"
+tuile = "#F7FAFE"
+filet = "#33527F"
+ombre = "#0A1730"
+
+[sombre]
+fond = "#070C18"
+teinte = "#070C18"
+encre = "#DCE8FA"
+accent = "#5CB8FF"
+tuile = "#101A2E"
+filet = "#6F93C8"
+ombre = "#000000"

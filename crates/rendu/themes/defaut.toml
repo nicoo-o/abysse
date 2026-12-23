@@ -16,6 +16,11 @@ icone = 40          # côté d'une icône du dock, 16 à 128
 marge = 8           # entre le bord d'une surface et son contenu, 0 à 48
 ecart = 8           # entre deux éléments, 0 à 48
 temoin = 4          # point sous une application ouverte, 0 à 16
+temoin_actif = 4    # largeur du témoin de l'application active, 0 à 32 : au-delà de `temoin`, une pastille
+dessin = 32         # côté de l'image dans sa case `icone`, 16 à 128
+detachement = 0     # entre la barre et les bords de l'écran, 0 à 24 : 0, barre collée sur toute la largeur
+point = 0           # pas des chiffres en points, 0 à 4 : 0, heure écrite dans la police
+ombre = 0           # écart type du flou de l'ombre des surfaces, 0 à 32
 
 [polices]
 famille = "Segoe UI Variable Text"
@@ -28,15 +33,26 @@ apparition = 240    # 0 à 1000
 
 [matiere]
 opacite = 0.59      # de la teinte posée sur le flou, 0 à 1
+tuile = 0           # de la tuile derrière chaque icône, 0 à 1
+filet = 0.15        # des traits, 0 à 1
+lueur = 0           # de la lueur derrière l'icône active, 0 à 1
+ombre = 0           # de l'ombre des surfaces, 0 à 1
+monochrome = 0      # 0 : icônes en couleurs, 1 : icônes ramenées à l'encre et à la tuile
 
 [clair]
 fond = "#F3F3F3"    # sans flou
 teinte = "#F3F3F3"  # sur le flou
-encre = "#000000"   # textes et traits
+encre = "#000000"   # textes, témoins et icônes monochromes
 accent = "#C42B1C"  # élément actif
+tuile = "#FFFFFF"   # derrière une icône
+filet = "#000000"   # contour des surfaces et des tuiles
+ombre = "#000000"   # sous les surfaces
 
 [sombre]
 fond = "#202020"
 teinte = "#181818"
 encre = "#FFFFFF"
 accent = "#FF6B5E"
+tuile = "#2C2C2C"
+filet = "#FFFFFF"
+ombre = "#000000"

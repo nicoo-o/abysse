@@ -1,0 +1,54 @@
+# Direction « Relief » : surfaces mates et claires, ombres courtes, icônes monochromes.
+#
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 16
+contour = 1
+
+[tailles]
+barre = 36
+icone = 48
+marge = 14
+ecart = 10
+temoin = 4
+temoin_actif = 12
+dessin = 26
+detachement = 10
+point = 0
+ombre = 6
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 600
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 1
+tuile = 1
+filet = 0.08
+lueur = 0
+ombre = 0.32
+monochrome = 1
+
+[clair]
+fond = "#ECEAE6"
+teinte = "#ECEAE6"
+encre = "#2B2A28"
+accent = "#B4481E"
+tuile = "#FAF9F7"
+filet = "#000000"
+ombre = "#000000"
+
+[sombre]
+fond = "#2A2A2C"
+teinte = "#2A2A2C"
+encre = "#F0EEEA"
+accent = "#FF9A66"
+tuile = "#3A3A3D"
+filet = "#FFFFFF"
+ombre = "#000000"

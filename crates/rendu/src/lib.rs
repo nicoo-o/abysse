@@ -10,9 +10,11 @@
 
 pub mod apparence;
 pub mod atelier;
+mod chiffres;
 pub mod fenetre;
 pub mod fond;
 pub mod gpu;
+mod icones;
 pub mod maquette;
 pub mod photo;
 pub mod surface;

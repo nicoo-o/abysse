@@ -1,7 +1,7 @@
 //! Mode photo : dock et barre d'exemple rendus hors écran, au-dessus d'un fond, puis écrits en PNG.
 //!
 //! Tout passe par le processeur (WARP) : deux passages sur le même poste donnent les mêmes octets, tant que les
-//! polices et les réglages de texte de Windows ne changent pas.
+//! polices, les réglages de texte de Windows et les icônes des applications installées ne changent pas.
 
 use std::fs;
 use std::marker::PhantomData;
@@ -37,9 +37,10 @@ use windows_numerics::Matrix3x2;
 use crate::apparence::Apparence;
 use crate::fenetre::Echelle;
 use crate::gpu::Gpu;
-use crate::maquette::{Maquette, taille_dock};
+use crate::icones::Icone;
+use crate::maquette::{Maquette, identifiants, rayon_barre, taille_dock};
 use crate::surface::peindre;
-use crate::theme::Theme;
+use crate::theme::{Couleur, Palette, Theme};
 
 /// Fond d'écran de Windows, lu sur place.
 const FOND: &str = r"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
@@ -84,6 +85,32 @@ struct Prise {
 /// # Errors
 /// Un message pour l'utilisateur : dossier impossible à écrire, fond illisible ou rendu refusé par Windows.
 pub fn prendre(dossier: &Path, fond: Option<&Path>) -> std::result::Result<Vec<PathBuf>, String> {
+    let theme = Theme::defaut();
+    let vues = [("-100", 96), ("-150", 144)];
+    photographier(dossier, fond, &[("abysse", theme)], &vues)
+}
+
+/// Écrit dans `dossier` l'écran simulé de chaque direction visuelle, en clair et en sombre.
+///
+/// Chaque écran a son détail : le même, à 300 %, où un DIP couvre trois pixels.
+///
+/// # Errors
+/// Les mêmes que `prendre`.
+pub fn prendre_directions(
+    dossier: &Path,
+    fond: Option<&Path>,
+) -> std::result::Result<Vec<PathBuf>, String> {
+    let vues = [("", 96), ("-detail", 288)];
+    photographier(dossier, fond, &Theme::directions(), &vues)
+}
+
+/// Écrit une image par thème, mode et vue ; une vue donne la fin du nom et les points par pouce.
+fn photographier(
+    dossier: &Path,
+    fond: Option<&Path>,
+    themes: &[(&str, Theme)],
+    vues: &[(&str, u32)],
+) -> std::result::Result<Vec<PathBuf>, String> {
     fs::create_dir_all(dossier).map_err(|e| {
         format!(
             "dossier « {} » impossible à écrire : {e}",
@@ -98,21 +125,33 @@ pub fn prendre(dossier: &Path, fond: Option<&Path>) -> std::result::Result<Vec<P
     let fond = fond.unwrap_or(Path::new(FOND));
     let papier = lire_image(&images, &contexte, fond)
         .map_err(|e| format!("fond « {} » illisible : {e}", fond.display()))?;
+    let icones: Vec<_> = identifiants()
+        .map(|application| {
+            Icone::lire(&images, application)
+                .inspect_err(|raison| {
+                    eprintln!("icône de {application} remplacée par un glyphe neutre : {raison}");
+                })
+                .ok()
+        })
+        .collect();
 
-    let theme = Theme::defaut();
     let mut ecrites = Vec::new();
-    for (sombre, mode) in [(false, "clair"), (true, "sombre")] {
-        for (dpi, pourcent) in [(96, 100), (144, 150)] {
-            let prise = Prise {
-                taille: ECRAN,
-                echelle: Echelle::du_dpi(dpi),
-                sombre,
-            };
-            let pixels = composer(&gpu, &contexte, &theme, &papier, &prise).map_err(rendu)?;
-            let chemin = dossier.join(format!("abysse-{mode}-{pourcent}.png"));
-            enregistrer(&images, &chemin, ECRAN, &pixels)
-                .map_err(|e| format!("image « {} » impossible à écrire : {e}", chemin.display()))?;
-            ecrites.push(chemin);
+    for (nom, theme) in themes {
+        for (sombre, mode) in [(false, "clair"), (true, "sombre")] {
+            for &(suffixe, dpi) in vues {
+                let prise = Prise {
+                    taille: ECRAN,
+                    echelle: Echelle::du_dpi(dpi),
+                    sombre,
+                };
+                let pixels =
+                    composer(&gpu, &contexte, theme, &papier, &icones, &prise).map_err(rendu)?;
+                let chemin = dossier.join(format!("{nom}-{mode}{suffixe}.png"));
+                enregistrer(&images, &chemin, ECRAN, &pixels).map_err(|e| {
+                    format!("image « {} » impossible à écrire : {e}", chemin.display())
+                })?;
+                ecrites.push(chemin);
+            }
         }
     }
     Ok(ecrites)
@@ -137,6 +176,7 @@ fn composer(
     contexte: &ID2D1DeviceContext,
     theme: &Theme,
     papier: &ID2D1Bitmap1,
+    icones: &[Option<Icone>],
     prise: &Prise,
 ) -> Result<Vec<u32>> {
     let &Prise {
@@ -149,16 +189,23 @@ fn composer(
         contraste_eleve: false,
         economie: false,
     };
-    let maquette = Maquette::new(theme, &apparence, gpu.ecriture());
+    let palette = theme.palette(&apparence);
+    let icones = preparer(contexte, icones, palette, theme.matiere.monochrome)?;
+    let maquette = Maquette::new(theme, &apparence, gpu.ecriture(), &icones);
     let (largeur, hauteur) = (taille.width.cast_signed(), taille.height.cast_signed());
 
-    // La barre touche trois bords ; le dock flotte au milieu du bas.
+    // Sans détachement, la barre touche trois bords ; le dock flotte au milieu du bas.
+    let retrait = echelle.px(theme.tailles.detachement);
+    let place_barre = POINT {
+        x: retrait,
+        y: retrait,
+    };
     let cadre_barre = SizeInt32 {
-        Width: largeur,
+        Width: largeur - 2 * retrait,
         Height: echelle.px(theme.tailles.barre),
     };
     let barre = contenu(contexte, cadre_barre, echelle, |c| {
-        maquette.barre(c, echelle.dip(largeur))
+        maquette.barre(c, echelle.dip(cadre_barre.Width))
     })?;
     let (dock_l, dock_h) = taille_dock(&theme.tailles);
     let cadre_dock = SizeInt32 {
@@ -170,7 +217,11 @@ fn composer(
         x: (largeur - cadre_dock.Width) / 2,
         y: hauteur - cadre_dock.Height - echelle.px(theme.tailles.ecart),
     };
-    let rayon_dock = echelle.facteur() * theme.formes.rayon;
+    let surfaces = [
+        (&barre, place_barre, cadre_barre, rayon_barre(theme)),
+        (&dock, place_dock, cadre_dock, theme.formes.rayon),
+    ]
+    .map(|(contenu, place, cadre, rayon)| (contenu, place, cadre, rayon * echelle.facteur()));
 
     let net = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
     rendre(contexte, &net, |c| etaler(c, papier, taille))?;
@@ -179,18 +230,31 @@ fn composer(
         flouter(c, &net, FLOU * echelle.facteur())
     })?;
 
+    // L'ombre descend de la moitié de son étendue, comme sous une lumière venue du haut.
+    let etendue = echelle.facteur() * theme.tailles.ombre;
+    let ombre = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
+    rendre(contexte, &ombre, |c| {
+        let brosse = brosse(c, palette.ombre.composition(theme.matiere.ombre))?;
+        for (_, place, cadre, rayon) in surfaces {
+            let place = POINT {
+                y: place.y + echelle.px(theme.tailles.ombre / 2.0),
+                ..place
+            };
+            remplir(c, place, cadre, rayon, &brosse);
+        }
+        Ok(())
+    })?;
+
     let ecran = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
     rendre(contexte, &ecran, |c| {
         poser(c, &net, POINT::default(), taille_signee(taille));
+        if etendue > 0.0 {
+            flouter(c, &ombre, etendue)?;
+        }
         // SAFETY: image vivante ; propriétés par défaut.
         let verre = unsafe { c.CreateBitmapBrush(&flou, None, None) }?.cast::<ID2D1Brush>()?;
-        let teinte = couleur(theme.fond(&apparence).teinte);
-        // SAFETY: `teinte` vit pendant l'appel.
-        let teinte = unsafe { c.CreateSolidColorBrush(&raw const teinte, None) }?.cast()?;
-        for (contenu, place, cadre, rayon) in [
-            (&barre, POINT::default(), cadre_barre, 0.0),
-            (&dock, place_dock, cadre_dock, rayon_dock),
-        ] {
+        let teinte = brosse(c, theme.fond(&apparence).teinte)?;
+        for (contenu, place, cadre, rayon) in surfaces {
             remplir(c, place, cadre, rayon, &verre);
             remplir(c, place, cadre, rayon, &teinte);
             poser(c, contenu, place, cadre);
@@ -198,6 +262,42 @@ fn composer(
         Ok(())
     })?;
     lire_pixels(contexte, &ecran, taille)
+}
+
+/// Met les icônes aux couleurs du thème et les confie au contexte.
+fn preparer(
+    contexte: &ID2D1DeviceContext,
+    icones: &[Option<Icone>],
+    palette: &Palette,
+    monochrome: f32,
+) -> Result<Vec<Option<ID2D1Bitmap1>>> {
+    let bgr = |teinte: Couleur| {
+        let D2D1_COLOR_F { r, g, b, .. } = teinte.direct2d();
+        [b, g, r]
+    };
+    let preparer = |icone: &Icone| {
+        let icone = icone
+            .clone()
+            .monochrome(bgr(palette.encre), bgr(palette.tuile), monochrome);
+        let taille = D2D_SIZE_U {
+            width: icone.largeur,
+            height: icone.hauteur,
+        };
+        let image = image(contexte, taille, D2D1_BITMAP_OPTIONS_NONE)?;
+        // SAFETY: `pixels` tient `hauteur` lignes de `largeur` pixels de quatre octets, au format de l'image.
+        unsafe { image.CopyFromMemory(None, icone.pixels.as_ptr().cast(), icone.largeur * 4) }?;
+        Ok(image)
+    };
+    icones
+        .iter()
+        .map(|icone| icone.as_ref().map(preparer).transpose())
+        .collect()
+}
+
+fn brosse(contexte: &ID2D1DeviceContext, teinte: Color) -> Result<ID2D1Brush> {
+    let teinte = couleur(teinte);
+    // SAFETY: `teinte` vit pendant l'appel.
+    unsafe { contexte.CreateSolidColorBrush(&raw const teinte, None) }?.cast()
 }
 
 /// Contenu d'une surface sur fond transparent, dessiné par le même code qu'à l'écran.
@@ -603,7 +703,7 @@ mod tests {
                 echelle: Echelle::du_dpi(96),
                 sombre,
             };
-            composer(&gpu, &contexte, &Theme::defaut(), &papier, &prise).unwrap()
+            composer(&gpu, &contexte, &Theme::defaut(), &papier, &[], &prise).unwrap()
         };
         let clair = prise(false);
         assert!(clair == prise(false));
@@ -650,6 +750,21 @@ mod tests {
         let premier = passage("a");
         assert_eq!(premier.len(), 4);
         assert!(premier == passage("b"));
+    }
+
+    #[test]
+    fn chaque_direction_a_son_image() {
+        let dossier = Dossier::nouveau("photo-directions");
+        let images = prendre_directions(&dossier.0, None).unwrap();
+        assert_eq!(images.len(), 16);
+        let contenus: Vec<_> = images.iter().map(|i| fs::read(i).unwrap()).collect();
+        for (rang, contenu) in contenus.iter().enumerate() {
+            assert!(
+                !contenus[rang + 1..].contains(contenu),
+                "{:?}",
+                images[rang]
+            );
+        }
     }
 
     #[test]

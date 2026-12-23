@@ -1,0 +1,54 @@
+# Direction « Points » : noir et blanc, heure en matrice de points, une seule touche de rouge.
+#
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 20
+contour = 1
+
+[tailles]
+barre = 36
+icone = 48
+marge = 14
+ecart = 10
+temoin = 4
+temoin_actif = 14
+dessin = 38
+detachement = 0
+point = 3
+ombre = 0
+
+[polices]
+famille = "Cascadia Mono"
+corps = 13
+graisse = 400
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.94
+tuile = 0
+filet = 0.16
+lueur = 0
+ombre = 0
+monochrome = 1
+
+[clair]
+fond = "#F4F4F2"
+teinte = "#F4F4F2"
+encre = "#0A0A0A"
+accent = "#D92A1C"
+tuile = "#FFFFFF"
+filet = "#000000"
+ombre = "#000000"
+
+[sombre]
+fond = "#000000"
+teinte = "#000000"
+encre = "#FFFFFF"
+accent = "#FF3B2E"
+tuile = "#161616"
+filet = "#FFFFFF"
+ombre = "#000000"
