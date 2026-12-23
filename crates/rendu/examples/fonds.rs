@@ -1,19 +1,24 @@
-//! Essai du fond : ce que montre une fenêtre jamais active placée devant une mire, avec trois techniques de flou.
+//! Essai du fond : ce que montre une fenêtre jamais active placée devant une mire, avec trois techniques par essai.
 //!
-//! Usage : `cargo run -p abysse-rendu --example fonds [-- <capture.bmp>]`
+//! Usage : `cargo run -p abysse-rendu --example fonds -- <flou|deformation> [capture.bmp]`
+//!
+//! `flou` compare trois façons de flouter le fond. `deformation` part de la première, la seule retenue, et cherche si
+//! Composition sait déplacer ce fond, comme le ferait un verre épais.
 //!
 //! La mire reste cinq secondes devant les autres fenêtres, sans prendre le focus, puis tout se ferme seul. La capture
 //! ne couvre que la mire, faite de quatre colonnes au même motif : un témoin nu, puis une technique par colonne. En
 //! haut du motif, des bandes noires et blanches disent si le fond est net ; en bas, du rouge à gauche et du vert à
-//! droite disent si le fond laisse passer ce qui est derrière.
+//! droite disent si le fond laisse passer ce qui est derrière, et où tombe leur limite s'il est déplacé.
 
 mod commun;
+#[path = "commun/effet.rs"]
+mod effet;
 
 use std::time::{Duration, Instant};
 
 use windows::System::DispatcherQueueController;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{CompositionBackdropBrush, Compositor};
+use windows::UI::Composition::{CompositionBrush, CompositionEffectBrush, Compositor};
 use windows::UI::ViewManagement::UISettings;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -60,6 +65,10 @@ const MILIEU: i32 = HAUTEUR / 2;
 const BANDE: i32 = 10;
 /// Fenêtre d'essai dans sa colonne : marge à gauche, marge en haut, largeur, hauteur.
 const VERRE: (i32, i32, i32, i32) = (20, 40, 200, 180);
+
+/// Déplacement demandé au fond, en DIP, et agrandissement demandé depuis le coin haut gauche de la fenêtre.
+const DECALAGE: i32 = 40;
+const ZOOM: f32 = 1.5;
 
 const NOIR: COLORREF = COLORREF(0x0000_0000);
 const BLANC: COLORREF = COLORREF(0x00FF_FFFF);
@@ -210,7 +219,7 @@ fn regler_dwm(hwnd: HWND, attribut: DWMWINDOWATTRIBUTE, valeur: i32) -> windows:
 fn composer(
     compositeur: &Compositor,
     hwnd: HWND,
-    brosse: &CompositionBackdropBrush,
+    brosse: &CompositionBrush,
 ) -> windows::core::Result<DesktopWindowTarget> {
     let interop: ICompositorDesktopInterop = compositeur.cast()?;
     // SAFETY: fenêtre vivante de ce fil, qui n'a pas encore de cible.
@@ -225,21 +234,34 @@ fn composer(
     Ok(cible)
 }
 
+/// La brosse qui montre, floue, l'image derrière la fenêtre.
+fn fond_hote(compositeur: &Compositor, hwnd: HWND) -> windows::core::Result<CompositionBrush> {
+    regler_dwm(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true).0)?;
+    compositeur.CreateHostBackdropBrush()?.cast()
+}
+
 #[derive(Clone, Copy)]
 enum Technique {
     BrosseHote,
     FondDwm,
     PapierPeint,
+    Decalee,
+    Agrandie,
+    Deplacee,
 }
 
 impl Technique {
-    const TOUTES: [Self; 3] = [Self::BrosseHote, Self::FondDwm, Self::PapierPeint];
+    const FLOUS: [Self; 3] = [Self::BrosseHote, Self::FondDwm, Self::PapierPeint];
+    const DEFORMATIONS: [Self; 3] = [Self::Decalee, Self::Agrandie, Self::Deplacee];
 
     const fn nom(self) -> &'static str {
         match self {
             Self::BrosseHote => "CreateHostBackdropBrush",
             Self::FondDwm => "DWMSBT_TRANSIENTWINDOW",
             Self::PapierPeint => "TryCreateBlurredWallpaperBackdropBrush",
+            Self::Decalee => "brosse hôte décalée",
+            Self::Agrandie => "brosse hôte agrandie",
+            Self::Deplacee => "brosse hôte et carte de déplacement",
         }
     }
 
@@ -251,9 +273,7 @@ impl Technique {
     ) -> windows::core::Result<Option<DesktopWindowTarget>> {
         match self {
             Self::BrosseHote => {
-                regler_dwm(hwnd, DWMWA_USE_HOSTBACKDROPBRUSH, BOOL::from(true).0)?;
-                let brosse = compositeur.CreateHostBackdropBrush()?;
-                composer(compositeur, hwnd, &brosse).map(Some)
+                composer(compositeur, hwnd, &fond_hote(compositeur, hwnd)?).map(Some)
             }
             Self::FondDwm => {
                 let marges = MARGINS {
@@ -269,9 +289,45 @@ impl Technique {
             }
             Self::PapierPeint => {
                 let brosse = compositeur.TryCreateBlurredWallpaperBackdropBrush()?;
-                composer(compositeur, hwnd, &brosse).map(Some)
+                composer(compositeur, hwnd, &brosse.cast()?).map(Some)
+            }
+            Self::Decalee => {
+                let fond = fond_hote(compositeur, hwnd)?;
+                // SAFETY: fenêtre vivante de ce fil.
+                let decalage = px(DECALAGE, unsafe { GetDpiForWindow(hwnd) }) as f32;
+                let matrice = [1.0, 0.0, 0.0, 1.0, decalage, 0.0];
+                let couleur = compositeur.CreateColorBrush()?.cast()?;
+                temoin("décalage", effet::affine(compositeur, &couleur, matrice));
+                let brosse = effet::affine(compositeur, &fond, matrice)?;
+                composer(compositeur, hwnd, &brosse.cast()?).map(Some)
+            }
+            Self::Agrandie => {
+                let fond = fond_hote(compositeur, hwnd)?;
+                let matrice = [ZOOM, 0.0, 0.0, ZOOM, 0.0, 0.0];
+                let brosse = effet::affine(compositeur, &fond, matrice)?;
+                composer(compositeur, hwnd, &brosse.cast()?).map(Some)
+            }
+            Self::Deplacee => {
+                let fond = fond_hote(compositeur, hwnd)?;
+                // SAFETY: fenêtre vivante de ce fil.
+                let force = px(DECALAGE, unsafe { GetDpiForWindow(hwnd) }) as f32;
+                let couleur = compositeur.CreateColorBrush()?.cast()?;
+                temoin(
+                    "carte de déplacement",
+                    effet::deplacement(compositeur, &couleur, force),
+                );
+                let brosse = effet::deplacement(compositeur, &fond, force)?;
+                composer(compositeur, hwnd, &brosse.cast()?).map(Some)
             }
         }
+    }
+}
+
+/// Dit si le même effet passe sur une simple couleur : un refus du fond seul ne vient alors pas de notre description.
+fn temoin(nom: &str, essai: windows::core::Result<CompositionEffectBrush>) {
+    match essai {
+        Ok(_) => println!("témoin, {nom} sur une couleur : accepté"),
+        Err(erreur) => println!("témoin, {nom} sur une couleur : {erreur}"),
     }
 }
 
@@ -306,7 +362,14 @@ fn mesurer(capture: &Capture, colonne: i32, dpi: u32) -> Mesure {
     let y = px(MILIEU + 50, dpi);
     let a_gauche = capture.pixel(px(gauche + 60, dpi), y);
     let a_droite = capture.pixel(px(gauche + COLONNE - 60, dpi), y);
+    let bord = px(gauche + VERRE.0, dpi);
+    let limite = (bord..px(gauche + VERRE.0 + VERRE.2, dpi)).find(|&x| {
+        let [rouge, vert, _] = capture.pixel(x, y);
+        vert > rouge
+    });
     Mesure {
+        limite: limite.map(|x| (x - bord) * 96 / dpi as i32),
+        au_bord: capture.pixel(bord + px(4, dpi), y),
         saut: saut.unwrap_or_default(),
         ecart: (a_gauche[0] - a_gauche[1]) - (a_droite[0] - a_droite[1]),
         a_gauche,
@@ -322,6 +385,10 @@ struct Mesure {
     ecart: i32,
     a_gauche: [i32; 3],
     a_droite: [i32; 3],
+    /// Où le vert passe devant le rouge, en DIP depuis la gauche de la fenêtre : 100 si le fond est à sa place.
+    limite: Option<i32>,
+    /// Couleur contre le bord gauche de la fenêtre : dit si un fond décalé laisse un trou.
+    au_bord: [i32; 3],
 }
 
 impl Mesure {
@@ -340,7 +407,7 @@ impl Mesure {
     }
 }
 
-fn essayer(chemin: Option<&str>) -> Resultat<()> {
+fn essayer(techniques: [Technique; 3], chemin: Option<&str>) -> Resultat<()> {
     // SAFETY: lecture sans paramètre.
     let dpi = unsafe { GetDpiForSystem() };
     let zone = centrer(px(COLONNES * COLONNE, dpi), px(HAUTEUR, dpi))?;
@@ -356,7 +423,7 @@ fn essayer(chemin: Option<&str>) -> Resultat<()> {
     afficher(&mire);
 
     let mut verres = Vec::new();
-    for (colonne, technique) in (1..).zip(Technique::TOUTES) {
+    for (colonne, technique) in (1..).zip(techniques) {
         let left = zone.left + px(colonne * COLONNE + VERRE.0, dpi);
         let top = zone.top + px(VERRE.1, dpi);
         let place = RECT {
@@ -408,6 +475,10 @@ fn essayer(chemin: Option<&str>) -> Resultat<()> {
             "    saut {}, écart {}, gauche {:?}, droite {:?}",
             mesure.saut, mesure.ecart, mesure.a_gauche, mesure.a_droite
         );
+        println!(
+            "    limite {:?} DIP, bord {:?}",
+            mesure.limite, mesure.au_bord
+        );
     }
     if let Some(chemin) = chemin {
         capture.enregistrer(chemin)?;
@@ -433,7 +504,12 @@ fn arreter(file: &DispatcherQueueController) -> windows::core::Result<()> {
 fn main() -> Resultat<()> {
     // SAFETY: premier appel du programme, avant toute fenêtre.
     unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }?;
-    let chemin = std::env::args().nth(1);
+    let techniques = match std::env::args().nth(1).as_deref() {
+        Some("flou") => Technique::FLOUS,
+        Some("deformation") => Technique::DEFORMATIONS,
+        _ => return Err("usage : fonds <flou|deformation> [capture.bmp]".into()),
+    };
+    let chemin = std::env::args().nth(2);
     let options = DispatcherQueueOptions {
         dwSize: size_of::<DispatcherQueueOptions>() as u32,
         threadType: DQTYPE_THREAD_CURRENT,
@@ -441,7 +517,7 @@ fn main() -> Resultat<()> {
     };
     // SAFETY: `options` est complète ; ce fil n'a pas encore de file ni d'appartement COM.
     let file = unsafe { CreateDispatcherQueueController(options) }?;
-    let essai = essayer(chemin.as_deref());
+    let essai = essayer(techniques, chemin.as_deref());
     let arret = arreter(&file);
     essai?;
     arret?;

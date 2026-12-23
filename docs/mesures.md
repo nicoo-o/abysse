@@ -121,7 +121,7 @@ bord bas, puis un clic à la place du bouton Démarrer et d'une icône.
 
 ## 2026-12-23 : flou derrière une fenêtre jamais active, build 26300
 
-`cargo run -p abysse-rendu --example fonds` : une mire et trois fenêtres jamais actives devant elle, fermées seules au bout
+`cargo run -p abysse-rendu --example fonds -- flou` : une mire et trois fenêtres jamais actives devant elle, fermées seules au bout
 de 5 s. Écran à 150 %, thème sombre, effets de transparence actifs. « Saut » : plus grand écart entre deux pixels
 voisins des bandes noires et blanches. « Écart » : différence de couleur entre le rouge de gauche et le vert de droite.
 
@@ -141,6 +141,27 @@ voisins des bandes noires et blanches. « Écart » : différence de couleur ent
   La cause n'a pas été isolée : une fenêtre sans cadre pourrait aussi suffire.
 - Non essayé : transparence coupée, économie d'énergie, contraste élevé, contenu qui bouge derrière, second écran, coût
   en processeur et en carte graphique, un autre build de Windows.
+
+## 2026-12-23 : déformation du fond, build 26300
+
+`cargo run -p abysse-rendu --example fonds -- deformation` : la même mire, et trois effets de Composition posés sur
+`CreateHostBackdropBrush`. Deux lancements, à 150 %, effets de transparence actifs, mêmes réponses.
+
+| Effet sur le fond flouté | Réponse de Windows |
+|---|---|
+| Décalage de 40 DIP (transformation affine) | refusé, 0x80070057 : « Backdrop brushes cannot be transformed. » |
+| Agrandissement de 1,5 (transformation affine) | refusé, même message |
+| Carte de déplacement | refusé, 0x80070057 : « Unsupported effect type. » |
+
+- Témoin, au second lancement : le même décalage sur une simple couleur est accepté. Le refus vient donc du fond, pas de
+  notre description de l'effet. La carte de déplacement, elle, est refusée même sur une couleur.
+- Conséquence : par Composition, le verre à l'écran n'a ni fond déformé au bord, ni loupe, ni couleurs séparées. Ces
+  trois effets n'existent que sur les images. La liste des effets admis ne contient pas la carte de déplacement :
+  <https://learn.microsoft.com/windows/apps/develop/composition/composition-effects>.
+- Le mode `flou` rejoué le même jour donne les mêmes constats. L'écart type du flou de Windows, lu sur cette capture
+  entre le rouge et le vert, est d'environ 20 DIP. Il ne se règle pas ; le thème choisi en demande 7.
+- Non essayé : la saturation par un effet de Composition, un autre build de Windows, et la capture continue de l'écran
+  suivie de notre propre dessin, qui contredit « au repos, rien ne tourne ».
 
 ## 2026-12-23 : socle de rendu, build 26300
 

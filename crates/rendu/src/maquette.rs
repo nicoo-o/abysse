@@ -74,12 +74,6 @@ const APPLICATIONS: [Application; 6] = [
 const DATE: &str = "mer. 14 janv.";
 const HEURE: &str = "10:24";
 
-/// Diamètre d'un point des chiffres, en part de leur pas.
-const PLEIN: f32 = 0.8;
-
-/// Part du pas de la grille gravée couverte par un point.
-const GRAIN: f32 = 0.3;
-
 /// Identifiants des applications du dock, dans l'ordre où `Maquette` attend leurs icônes.
 pub fn identifiants() -> impl Iterator<Item = &'static str> {
     APPLICATIONS
@@ -336,7 +330,7 @@ impl<'a> Maquette<'a> {
         let echelle = facteur(contexte);
         let pas = pas_entier(pas, echelle);
         // Le rayon suit le pas, et la grille se centre : elle s'arrête à la même distance des deux bords.
-        let rayon = pas * GRAIN / 2.0;
+        let rayon = pas * self.theme.formes.grain / 2.0;
         let cadre = &morceau.cadre;
         let rangees = |debut: f32, fin: f32| {
             let nombre = ((fin - debut) / pas).floor();
@@ -426,7 +420,7 @@ impl<'a> Maquette<'a> {
         let gauche = aligner(f32::from(colonnes).mul_add(-pas, droite));
         let haut =
             aligner(f32::from(chiffres::LIGNES).mul_add(-pas, self.theme.tailles.barre) / 2.0);
-        let rayon = pas * PLEIN / 2.0;
+        let rayon = pas * self.theme.formes.plein / 2.0;
         for (colonne, ligne) in allumes {
             let point = D2D1_ELLIPSE {
                 point: Vector2 {
@@ -553,7 +547,7 @@ const fn arrondi(rect: D2D_RECT_F, rayon: f32) -> D2D1_ROUNDED_RECT {
 
 /// Dessine une petite fenêtre au trait, à la place d'une icône introuvable.
 fn glyphe_neutre(contexte: &ID2D1DeviceContext, cadre: &D2D_RECT_F, encre: &ID2D1SolidColorBrush) {
-    // Proportions du glyphe : elles suivent le côté de l'icône, seul réglage du thème.
+    // Un dessin, comme les icônes qu'il remplace : ses proportions suivent leur côté et ne se règlent pas.
     let cote = cadre.right - cadre.left;
     let trait_ = cote / 16.0;
     let fenetre = arrondi(rentrer(cadre, cote / 8.0), cote / 8.0);
@@ -621,6 +615,7 @@ mod tests {
         detachement: 0.0,
         point: 0.0,
         ombre: 0.0,
+        chute: 0.0,
         flou: 0.0,
         bord: 0.0,
         refraction: 0.0,

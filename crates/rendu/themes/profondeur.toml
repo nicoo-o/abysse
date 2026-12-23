@@ -7,6 +7,8 @@ rayon = 14
 contour = 1
 ilots = false
 bulles = false
+plein = 0.8
+grain = 0.3
 
 [tailles]
 barre = 34
@@ -19,6 +21,7 @@ dessin = 32
 detachement = 10
 point = 0
 ombre = 18
+chute = 9
 grille = 0
 flou = 30
 bord = 0

@@ -69,6 +69,8 @@ pub struct Formes {
     pub contour: f32,
     pub ilots: bool,
     pub bulles: bool,
+    pub plein: f32,
+    pub grain: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -84,6 +86,7 @@ pub struct Tailles {
     pub detachement: f32,
     pub point: f32,
     pub ombre: f32,
+    pub chute: f32,
     pub flou: f32,
     pub bord: f32,
     pub refraction: f32,
@@ -267,6 +270,8 @@ impl Theme {
         } = self;
         borner("formes.rayon", formes.rayon, 0.0..=64.0)?;
         borner("formes.contour", formes.contour, 0.0..=4.0)?;
+        borner("formes.plein", formes.plein, 0.0..=1.0)?;
+        borner("formes.grain", formes.grain, 0.0..=1.0)?;
         borner("tailles.barre", tailles.barre, 24.0..=96.0)?;
         borner("tailles.icone", tailles.icone, 16.0..=128.0)?;
         borner("tailles.marge", tailles.marge, 0.0..=48.0)?;
@@ -277,6 +282,7 @@ impl Theme {
         borner("tailles.detachement", tailles.detachement, 0.0..=24.0)?;
         borner("tailles.point", tailles.point, 0.0..=4.0)?;
         borner("tailles.ombre", tailles.ombre, 0.0..=32.0)?;
+        borner("tailles.chute", tailles.chute, 0.0..=32.0)?;
         borner("tailles.flou", tailles.flou, 0.0..=60.0)?;
         borner("tailles.bord", tailles.bord, 0.0..=32.0)?;
         borner("tailles.refraction", tailles.refraction, 0.0..=48.0)?;
@@ -504,7 +510,7 @@ pub(crate) mod tests {
         let dossier = Dossier::nouveau("incomplet");
         verifier_repli(&dossier, "", "formes");
         let cles = cles();
-        assert_eq!(cles.len(), 47);
+        assert_eq!(cles.len(), 50);
         for (section, cle) in cles {
             verifier_repli(&dossier, modifier(section, cle, ""), cle);
             let vide = modifier(section, cle, &format!("{cle} = []"));
@@ -525,6 +531,8 @@ pub(crate) mod tests {
         for (section, cle, valeurs) in [
             ("formes", "rayon", ["-0.1", "64.1"]),
             ("formes", "contour", ["-1", "4.5"]),
+            ("formes", "plein", ["-0.01", "1.01"]),
+            ("formes", "grain", ["-0.01", "1.01"]),
             ("tailles", "barre", ["23", "97"]),
             ("tailles", "icone", ["15", "129"]),
             ("tailles", "marge", ["-1", "49"]),
@@ -536,6 +544,7 @@ pub(crate) mod tests {
             ("tailles", "detachement", ["-0.1", "24.1"]),
             ("tailles", "point", ["-0.1", "4.1"]),
             ("tailles", "ombre", ["-0.1", "32.1"]),
+            ("tailles", "chute", ["-0.1", "32.1"]),
             ("tailles", "flou", ["-0.1", "60.1"]),
             ("tailles", "bord", ["-0.1", "32.1"]),
             ("tailles", "refraction", ["-0.1", "48.1"]),

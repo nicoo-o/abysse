@@ -23,14 +23,16 @@
   identiques octet pour octet d'un passage à l'autre. Il ne touche à rien de Windows.
 - Phase 2, point 5 fait : l'auteur a choisi le **mélange Goutte-Matrice**, en liquid glass, après deux tours de quatre
   directions.
-- Phase 2, point 6 en cours : trois variantes du mélange sont dessinées en clair et en sombre
-  (`abysse --photo <dossier> --directions`, 12 images).
-- **Non prouvé** : la déformation du fond au bord du verre n'existe que sur les images. À l'écran, seul le flou
-  l'est (`CreateHostBackdropBrush`). Un essai doit le dire avant que les valeurs
-  aillent dans `defaut.toml`.
-- **Suite : l'auteur choisit une variante**, puis essai de la déformation et fin du point 6. Les autres essais qui
-  restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
-  nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
+- Phase 2, point 6 fait : l'auteur a choisi la variante **Équilibré** (`melange`) ; ses valeurs sont celles de
+  `defaut.toml`.
+- **Limite mesurée** : à l'écran, Windows refuse de déformer le fond, et son flou est plus fort que sur les images
+  (environ 20 DIP au lieu de 7, non réglable). La déformation, la loupe et les couleurs séparées n'existent que sur
+  les images (`docs/mesures.md`).
+- **À décider par l'auteur** : garder le verre sans déformation, ou étudier la capture continue de l'écran ; et
+  l'accord pour supprimer les thèmes non retenus.
+- **Suite : point 7**, une fois le verre décidé. Les autres essais qui restent sont dans `docs/mesures.md`. Les accords
+  donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie barre ou un nouveau redémarrage
+  d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -43,7 +45,7 @@
 | Profondeur | Par paliers : de l'extérieur, puis une DLL dans Explorer, puis des fenêtres choisies |
 | Style | Identité Abysse, vrai mélange de Nothing et de macOS, trouvée par essais visuels |
 | Matière | Liquid glass sur toutes les directions |
-| Direction | Mélange Goutte-Matrice : gélule et îlots de Goutte, grille de points et icônes d'une encre de Matrice |
+| Direction | Mélange Goutte-Matrice : gélule et îlots de Goutte, grille de points et icônes d'une encre de Matrice ; variante Équilibré |
 | Panneaux | Ceux de Windows d'abord, puis les nôtres : son, calendrier, batterie, réseau, Bluetooth |
 | Touche Windows | Lanceur Abysse après le dock, éteint par défaut |
 | Diffusion | Pour l'auteur, mais publiable |
@@ -139,7 +141,7 @@ Nouvelle crate `crates/rendu` (`abysse-rendu`) :
 | `src/icones.rs` | Icône d'application (`IShellItemImageFactory`) |
 | `src/photo.rs` | Rendu hors écran et PNG |
 | `src/verre.rs` | Liquid glass des images : déformation, couleurs séparées et lumière du bord ; calcul pur |
-| `themes/*.toml` | `melange`, `melange-trame`, `melange-couleur` ; `defaut` ; anciennes, gardées sans être dessinées : `goutte`, `matrice`, `bulles`, `fume`, `points`, `verre`, `profondeur`, `relief` |
+| `themes/*.toml` | `melange`, `melange-trame`, `melange-couleur` ; `defaut`, aux valeurs de `melange` ; anciennes, gardées sans être dessinées : `goutte`, `matrice`, `bulles`, `fume`, `points`, `verre`, `profondeur`, `relief` |
 
 À réutiliser : `Evenement`, `Verrou` et `Guetteur` (`attente.rs`), `Contexte` (`contexte.rs`), `journal::noter`, et le modèle
 de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
@@ -168,7 +170,7 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - *Fini quand* un fichier absent, abîmé, incomplet ou hors bornes rend le thème par défaut avec une ligne au journal,
      sans panique (tests).
    - **Fait.** Pas de mélange : une clé absente, inconnue ou hors bornes fait garder tout le thème par défaut, et le
-     journal la nomme. Le thème se lit une fois au démarrage. Ses valeurs sont provisoires jusqu'au point 6 ; une clé
+     journal la nomme. Le thème se lit une fois au démarrage. Une clé
      s'ajoute avec la surface qui s'en sert.
 4. **Mode photo** : `abysse --photo <dossier> [--fond <image>]`, sans verrou d'instance ni filet, sur WARP. Fond par
    défaut : `C:\Windows\Web\Wallpaper\Windows\img0.jpg`, lu sur place, jamais copié dans le dépôt. Flou simulé par Direct2D,
@@ -178,7 +180,8 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - **Fait.** `src/maquette.rs` (dock et barre d'exemple) et `src/photo.rs`. Écran simulé 1920×1080, images
      `abysse-{clair,sombre}-{100,150}.png`, toujours avec le thème intégré, jamais avec `theme.toml`. L'image s'écrit à
      côté puis prend sa place : un échec ne laisse pas de PNG tronqué.
-   - Le flou simulé a un écart type de 30 DIP, valeur supposée, jamais comparée au vrai flou de Windows. Un changement de
+   - Le flou simulé a un écart type de 30 DIP, valeur supposée ; le thème le règle depuis le point 5. Le vrai flou
+     de Windows, mesuré au point 6, est d'environ 20 DIP. Un changement de
      police ou des réglages de texte de Windows peut changer les octets.
 5. **Quatre directions**, en clair et en sombre : 8 images de l'écran entier et leurs détails agrandis. Icônes
    d'applications livrées avec Windows ; un glyphe neutre remplace une icône introuvable. `regard` contrôle coupures,
@@ -193,16 +196,19 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
      les passages suivants sont identiques octet pour octet. Cause supposée : le cache d'icônes du Shell. Une mise à jour
      d'une application peut aussi changer l'image.
    - Survol, menus et autres états ne sont pas dessinés (points 6 et 7).
-   - Relu par `rust-reviewer`, sans bloquant. À reprendre au point 6 : quelques proportions encore dans le code (plein des
-     points, décalage de l'ombre, glyphe neutre) ; au-delà de 256 px une icône serait agrandie, donc floue. Non vérifié :
+   - Relu par `rust-reviewer`, sans bloquant. Repris au point 6 : le plein des points et le décalage de l'ombre sont dans le
+     thème. Le glyphe neutre reste dans le code : c'est un dessin, comme une icône. Au-delà de 256 px une icône serait
+     agrandie, donc floue ; le thème choisi n'en demande que 108 à 300 %. Non vérifié :
      une icône qui changerait selon le mode clair ou sombre du poste, et la lecture du Shell depuis un fil MTA.
 6. **Second tour** : la direction choisie affinée, deux ou trois variantes au plus.
    - *Fini quand* l'auteur valide. **Second arrêt.** Les valeurs vont dans `themes/defaut.toml` ; les autres directions
      restent jusqu'à son accord pour les supprimer.
-   - **Images prêtes, choix attendu.** Mêmes formes, même code ; seules des valeurs changent : `melange` (équilibré),
+   - **Fait : `melange`, dit Équilibré.** Mêmes formes, même code ; seules des valeurs changent : `melange` (équilibré),
      `melange-trame` (verre plus laiteux, grille plus visible, vers Nothing), `melange-couleur` (icônes en couleurs, grille
      discrète, vers macOS).
-   - Reste après le choix : essai de la déformation à l'écran, reprises notées au point 5, valeurs dans `defaut.toml`.
+   - Essai de la déformation (`fonds -- deformation`, `examples/commun/effet.rs`) : refusée par Windows. `flou`,
+     `refraction` et `dispersion` ne règlent donc que les images. `saturation` à l'écran n'est pas essayée.
+   - Les thèmes non retenus restent jusqu'à l'accord de l'auteur.
 7. **Mouvements** : `abysse --demonstration` montre dock et barre factices, jamais actifs, au-dessus du bureau :
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
    secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.

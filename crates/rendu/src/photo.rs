@@ -263,14 +263,13 @@ fn composer(
     );
     let lumiere = televerser(contexte, taille, &lumiere)?;
 
-    // L'ombre descend de la moitié de son étendue, comme sous une lumière venue du haut.
     let etendue = facteur * theme.tailles.ombre;
     let ombre = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
     rendre(contexte, &ombre, |c| {
         let brosse = brosse(c, palette.ombre.composition(theme.matiere.ombre))?;
         for verre in &verres {
             let descendu = Forme {
-                y: verre.y + echelle.px(theme.tailles.ombre / 2.0),
+                y: verre.y + echelle.px(theme.tailles.chute),
                 ..*verre
             };
             remplir(c, &descendu, &brosse);
@@ -769,7 +768,7 @@ mod tests {
         let chemin = dossier.0.join("fond.png");
         let fond = bandes(PETIT);
         ecrire_png(&images, &chemin, PETIT, &fond).unwrap();
-        let prise = |sombre| {
+        let prise = |theme: &Theme, sombre| {
             let gpu = Gpu::creer(true).unwrap();
             let contexte = contexte(&gpu).unwrap();
             let papier = lire_image(&images, &contexte, &chemin).unwrap();
@@ -778,30 +777,38 @@ mod tests {
                 echelle: Echelle::du_dpi(96),
                 sombre,
             };
-            composer(&gpu, &contexte, &Theme::defaut(), &papier, &[], &prise).unwrap()
+            composer(&gpu, &contexte, theme, &papier, &[], &prise).unwrap()
         };
-        let clair = prise(false);
-        assert!(clair == prise(false));
-        assert!(clair != prise(true));
+        let mut theme = Theme::defaut();
+        let clair = prise(&theme, false);
+        assert!(clair == prise(&theme, false));
+        assert!(clair != prise(&theme, true));
 
-        let tailles = Theme::defaut().tailles;
-        let (_, dock) = taille_dock(&tailles);
+        // Sans ombre, rien ne dépasse des surfaces.
+        theme.matiere.ombre = 0.0;
+        let nue = prise(&theme, false);
+        let tailles = &theme.tailles;
+        let (_, dock) = taille_dock(tailles);
         let ligne = |pixels: &[u32], y: f32| {
             let debut = y as usize * PETIT.width as usize;
             pixels[debut..debut + PETIT.width as usize].to_vec()
         };
         // Entre les surfaces, le fond est intact ; dessous, il est flouté : ni noir ni blanc.
-        assert!(ligne(&clair, tailles.barre) == ligne(&fond, 0.0));
-        assert!(
-            ligne(&clair, 1.0)
-                .iter()
-                .all(|&p| p != 0xFF00_0000 && p != 0xFFFF_FFFF)
-        );
+        let floute = |p: u32| p != 0xFF00_0000 && p != 0xFFFF_FFFF;
+        let sous_la_barre = tailles.detachement + tailles.barre;
+        assert!(ligne(&nue, sous_la_barre) == ligne(&fond, 0.0));
+        // Juste sous le trait du haut, au premier point où le bord de la barre est droit.
+        let droit = (tailles.detachement + theme.formes.rayon.min(tailles.barre / 2.0)) as usize;
+        assert!(floute(ligne(&nue, tailles.detachement + 2.0)[droit]));
         let bas_du_dock = PETIT.height as f32 - tailles.ecart;
+        // Une bande blanche : le verre clair, sans flou, la laisserait blanche.
         let milieu = PETIT.width as usize / 2;
-        let dans_le_dock = ligne(&clair, bas_du_dock - dock + 1.0);
-        assert!(dans_le_dock[milieu] != 0xFF00_0000 && dans_le_dock[milieu] != 0xFFFF_FFFF);
-        assert!(ligne(&clair, bas_du_dock) == ligne(&fond, 0.0));
+        let nette = ligne(&fond, 0.0);
+        let blanche = (milieu..).find(|&x| nette[x] == 0xFFFF_FFFF).unwrap();
+        assert!(floute(ligne(&nue, bas_du_dock - dock + 2.0)[blanche]));
+        assert!(ligne(&nue, bas_du_dock) == ligne(&fond, 0.0));
+        // Avec l'ombre du thème, elle se voit sous le dock.
+        assert!(ligne(&clair, bas_du_dock) != ligne(&fond, 0.0));
     }
 
     #[test]

@@ -45,7 +45,13 @@ windows = { workspace = true, features = [
 
 # Seulement pour les tests et les essais de `examples/`.
 [dev-dependencies]
-windows = { workspace = true, features = ["Win32_UI_Controls"] }
+windows = { workspace = true, features = [
+    "Graphics_Effects",
+    "Win32_System_WinRT_Graphics_Direct2D",
+    "Win32_UI_Controls",
+] }
+# Les macros de `windows` y renvoient par son nom.
+windows-core.workspace = true
 
 [lints]
 workspace = true
