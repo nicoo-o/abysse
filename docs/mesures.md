@@ -119,6 +119,29 @@ bord bas, puis un clic à la place du bouton Démarrer et d'une icône.
 - Le journal ne montre aucun refus : le délai ne vient pas de la pause de 3 s entre deux essais. Cause non mesurée : soit
   `TaskbarCreated` arrive tard, soit Explorer répond lentement pendant son démarrage.
 
+## 2026-12-23 : flou derrière une fenêtre jamais active, build 26300
+
+`cargo run -p abysse-rendu --example fonds` : une mire et trois fenêtres jamais actives devant elle, fermées seules au bout
+de 5 s. Écran à 150 %, thème sombre, effets de transparence actifs. « Saut » : plus grand écart entre deux pixels
+voisins des bandes noires et blanches. « Écart » : différence de couleur entre le rouge de gauche et le vert de droite.
+
+| Fond | Saut | Écart | Constat |
+|---|---|---|---|
+| Témoin, mire nue | 255 | 510 | |
+| `CreateHostBackdropBrush` et `DWMWA_USE_HOSTBACKDROPBRUSH` | 1 | 508 | **flou**, couleurs presque intactes, aucune teinte |
+| `DWMSBT_TRANSIENTWINDOW` | 0 | 0 | gris uni (211, 211, 211) |
+| `TryCreateBlurredWallpaperBackdropBrush` | 1 | 1 | papier peint flouté, rien de la mire |
+
+- Quatre lancements : la première brosse donne chaque fois les mêmes valeurs.
+- La fenêtre active n'était aucune des nôtres au moment de la capture. La capture, regardée, confirme les nombres : les
+  bandes deviennent un gris lisse, le rouge et le vert se fondent à leur limite.
+- Le flou va jusqu'au bord de la fenêtre et ne déborde pas. Il n'a ni teinte, ni grain, ni coins arrondis : au thème de
+  les ajouter. Son rayon n'est pas réglable par cette brosse.
+- Le gris de `DWMSBT_TRANSIENTWINDOW` s'accorde avec la documentation, qui annonce un fond uni pour une fenêtre inactive.
+  La cause n'a pas été isolée : une fenêtre sans cadre pourrait aussi suffire.
+- Non essayé : transparence coupée, économie d'énergie, contraste élevé, contenu qui bouge derrière, second écran, coût
+  en processeur et en carte graphique, un autre build de Windows.
+
 ## Reste à mesurer, sans bloquer la suite
 
 - un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;

@@ -12,9 +12,11 @@
   (`tools/mesure-espace.ps1`). Le garde n'a rien à faire pour un Abysse mort ; un Abysse figé reste à essayer.
 - Identité des fenêtres, musique et luminosité sont lisibles ; la luminosité s'écrit aussi sans administrateur
   (70, 60, puis 70 %, baisse vue par l'auteur) : `docs/mesures.md`.
-- **Suite : la phase 2**, qui ne touche pas à la barre de Windows. Aucun essai ne la bloque ; ceux qui restent sont dans
-  `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie barre
-  ou un nouveau redémarrage d'Explorer se redemande.
+- Phase 2, point 1 fait : une fenêtre jamais active obtient bien le flou de ce qui est derrière elle, avec
+  `CreateHostBackdropBrush` (`docs/mesures.md`).
+- **Suite : phase 2, point 2** (socle de rendu). Elle ne touche pas à la barre de Windows et aucun essai ne la
+  bloque ; ceux qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
+  nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -83,11 +85,85 @@ panneau Terminal, et les tests automatiques par un dossier temporaire.
 
 ## Phase 2 : le rendu et l'identité
 
-1. **Socle** : fenêtre sans bordure, DPI par écran, Direct2D et Composition, perte de carte graphique récupérée. Fond
-   flou de Windows, avec un fond opaque quand la transparence est coupée.
-2. **Thème** : un seul fichier pour les couleurs, rayons, tailles, polices et durées. Aucune valeur visuelle ailleurs.
-3. **Mode photo** : `abysse --photo <dossier>` rend le dock et la barre en PNG, sans toucher au bureau.
-4. **Essais d'identité** : quatre directions, chacune en clair et en sombre, sur le même fond d'écran.
+Plan détaillé validé le 2026-12-23. Rien ici ne touche à la barre de Windows, à Explorer ni au registre (lecture seule).
+
+### Choix techniques
+
+| Sujet | Choix |
+|---|---|
+| Fenêtre | `WS_POPUP`, `WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`, `WS_EX_NOREDIRECTIONBITMAP` |
+| Chaîne | D3D11 (matériel, sinon WARP) → Direct2D → `CompositionDrawingSurface` → `DesktopWindowTarget` |
+| Fil | Un seul fil d'interface, STA, avec `DispatcherQueue`, sur la boucle existante de `Guetteur` |
+| DPI | `SetProcessDpiAwarenessContext` (par moniteur v2), première ligne de `main` ; mesures du thème en DIP |
+| Fond | Flou, sinon couleur unie du thème si transparence coupée, économie d'énergie ou contraste élevé |
+| Texte | DirectWrite, anticrénelage en niveaux de gris (fond transparent) |
+| Mouvements | Animations Composition seulement ; aucun si Windows les coupe |
+| Dépendance nouvelle | `toml` 1, avec les seules features de lecture. Les PNG passent par WIC |
+
+- **Réveils** : perte de carte (`RegisterDeviceRemovedEvent`), clair ou sombre (`RegNotifyChangeKeyValue`, lecture seule),
+  transparence et animations (`UISettings`) signalent un `Evenement` passé à `Guetteur::attendre`. Aucune minuterie.
+- **Une direction = un fichier TOML** : les quatre passent par le même code de dessin. Un mélange demandé par l'auteur se
+  fait en changeant des valeurs, pas du code.
+
+### Code
+
+Nouvelle crate `crates/rendu` (`abysse-rendu`) :
+
+| Fichier | Rôle |
+|---|---|
+| `src/theme.rs` | Structures, lecture, bornes, repli ; logique pure |
+| `src/apparence.rs` | Clair ou sombre (`SystemUsesLightTheme`), transparence, animations, contraste |
+| `src/gpu.rs` | Périphériques D3D11, Direct2D, DirectWrite ; recréation après une perte |
+| `src/fenetre.rs` | Fenêtre sans bordure, DPI, cible Composition |
+| `src/surface.rs` | `BeginDraw` et `EndDraw`, décalage, effacement, `SetDpi`, compteur d'images |
+| `src/fond.rs` | Flou ou uni, découpe arrondie |
+| `src/chiffres.rs` | Chiffres en matrice de points ; logique pure |
+| `src/maquette.rs` | Dock et barre à partir de données d'exemple ; passera dans `dock` et `barre` ensuite |
+| `src/icones.rs` | Icône d'application (`IShellItemImageFactory`) |
+| `src/photo.rs` | Rendu hors écran et PNG |
+| `themes/*.toml` | `points`, `verre`, `profondeur`, `relief`, puis `defaut` |
+
+À réutiliser : `Evenement`, `Verrou` et `Guetteur` (`attente.rs`), `Contexte` (`contexte.rs`), `journal::noter`, et le modèle
+de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
+
+### Points, un commit local chacun
+
+1. **Essai du fond**, l'inconnue principale : Microsoft ne documente pas le flou derrière une fenêtre jamais active, ce
+   que seront le dock et la barre. `crates/rendu/examples/fonds.rs` ouvre une mire à nous et, devant elle, trois
+   fenêtres jamais actives : `CreateHostBackdropBrush` avec `DWMWA_USE_HOSTBACKDROPBRUSH`, `DWMSBT_TRANSIENTWINDOW`,
+   `TryCreateBlurredWallpaperBackdropBrush`. Fermeture seule après quelques secondes ; capture limitée à la mire.
+   - La première brosse est floue : on la garde. Nette : on lui ajoute un flou gaussien. Vide : papier peint flouté, sinon
+     fond uni.
+   - *Fini quand* le résultat est dans `docs/mesures.md` et le choix ici.
+   - **Fait. Choix : `CreateHostBackdropBrush` avec `DWMWA_USE_HOSTBACKDROPBRUSH`**, floue sans flou gaussien ajouté. Repli :
+     fond uni du thème si la brosse est refusée ou la transparence coupée. `DWMSBT_TRANSIENTWINDOW` est écarté : gris uni
+     sur une fenêtre sans cadre et jamais active.
+2. **Socle** : `gpu`, `fenetre`, `surface`, `fond`, `apparence`.
+   - *Fini quand* une fenêtre d'exemple s'affiche nette à l'échelle du poste et survit à une recréation forcée des
+     périphériques. Une vraie perte (`dxcap -forcetdr`) touche tout le poste : pas d'essai, noté non vérifié.
+3. **Thème** : sections `formes`, `tailles`, `polices`, `durees`, `matiere`, puis `clair` et `sombre`. `defaut.toml` est
+   intégré à l'exécutable ; `%LOCALAPPDATA%\Abysse\theme.toml` le remplace s'il existe. Aucune valeur visuelle ailleurs.
+   - *Fini quand* un fichier absent, abîmé, incomplet ou hors bornes rend le thème par défaut avec une ligne au journal,
+     sans panique (tests).
+4. **Mode photo** : `abysse --photo <dossier> [--fond <image>]`, sans verrou d'instance ni filet, sur WARP. Fond par
+   défaut : `C:\Windows\Web\Wallpaper\Windows\img0.jpg`, lu sur place, jamais copié dans le dépôt. Flou simulé par Direct2D,
+   heure et applications d'exemple fixes, échelles 100 % et 150 %.
+   - *Fini quand* deux passages donnent des PNG identiques octet pour octet sur ce poste, et qu'un dossier impossible à
+     écrire donne une erreur claire.
+5. **Quatre directions**, en clair et en sombre : 8 images de l'écran entier et leurs détails agrandis. Icônes
+   d'applications livrées avec Windows ; un glyphe neutre remplace une icône introuvable. `regard` contrôle coupures,
+   contraste et netteté avant l'envoi.
+   - *Fini quand* l'auteur a reçu les images. **Arrêt : il choisit une direction ou un mélange.**
+6. **Second tour** : la direction choisie affinée, deux ou trois variantes au plus.
+   - *Fini quand* l'auteur valide. **Second arrêt.** Les valeurs vont dans `themes/defaut.toml` ; les autres directions
+     restent jusqu'à son accord pour les supprimer.
+7. **Mouvements** : `abysse --demonstration` montre dock et barre factices, jamais actifs, au-dessus du bureau :
+   apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
+   secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.
+   - *Fini quand* l'auteur valide les durées, puis elles vont dans le thème.
+8. **Clôture** : `tools/mesure-repos.ps1`, relecture `rust-reviewer`, corrections, état à jour ici.
+
+Les points 1 et 2 repassent en mode plan s'ils résistent à deux essais.
 
 | Direction | Idée |
 |---|---|
@@ -96,9 +172,23 @@ panneau Terminal, et les tests automatiques par un dossier temporaire.
 | Profondeur | Bleu nuit presque noir, traits fins, lueur froide sur l'élément actif |
 | Relief | Surfaces mates et claires, ombres courtes, icônes monochromes |
 
-L'auteur choisit une direction, ou un mélange, puis vient un second tour plus fin. Une fenêtre de démonstration montre
-ensuite les mouvements de la direction retenue. Les chiffres en points sont dessinés par notre code : aucune police
-de Nothing ni image d'Apple n'est reprise.
+Les chiffres en points sont dessinés par notre code : aucune police de Nothing ni image d'Apple n'est reprise.
+
+### Pièges relevés dans Microsoft Learn
+
+- Composition : la boucle de messages est obligatoire ; à la fin, `ShutdownQueueAsync`, puis pomper les messages.
+- `BeginDraw` : un seul à la fois par périphérique graphique. Le contenu de départ est indéfini : tout effacer. Appliquer
+  le décalage reçu et appeler `SetDpi`. Pas d'`EndDraw` si `BeginDraw` a échoué.
+- Perte de carte : recréer le périphérique, `SetRenderingDevice`, puis redessiner toutes les surfaces.
+- `DWMSBT_TRANSIENTWINDOW` demande le build 22621 ; son matériau devient uni quand la fenêtre est inactive.
+- Icônes : `GetImage` hors du fil d'interface, puis `DeleteObject`. Alpha prémultiplié et accès par AUMID : à essayer.
+
+### Vérification propre à la phase
+
+- Tests sans écran : thème, chiffres, placement, recréation du GPU sur WARP, PNG écrit puis relu dans un dossier temporaire.
+- Dès que `main.rs` change (DPI) : `./tools/essai-retour.ps1` sur la **fausse** barre avant le commit.
+- À l'écran : transparence coupée, contraste élevé, clair, sombre et autre échelle sont **forcés dans l'exemple**. Seul
+  l'auteur bascule les vrais réglages de Windows ; ce qui ne l'a pas été est noté non vérifié.
 
 **Terminé quand** : l'auteur a validé une identité et `theme.toml` la contient.
 

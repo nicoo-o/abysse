@@ -17,6 +17,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "abysse-rendu"
+version = "0.1.0"
+dependencies = [
+ "abysse-systeme",
+ "windows",
+]
+
+[[package]]
 name = "abysse-systeme"
 version = "0.1.0"
 dependencies = [
