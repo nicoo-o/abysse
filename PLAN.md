@@ -21,12 +21,14 @@
   par celui par défaut au moindre défaut. L'exemple `socle` s'en sert ; `abysse` ne le charge pas encore.
 - Phase 2, point 4 fait : `abysse --photo <dossier> [--fond <image>]` écrit quatre images du dock et de la barre d'exemple,
   identiques octet pour octet d'un passage à l'autre. Il ne touche à rien de Windows.
-- Phase 2, point 5 : après un premier tour de quatre directions, l'auteur demande du **liquid glass partout**. Quatre
-  nouvelles directions, toutes dans cette matière, sont dessinées en clair et en sombre
-  (`abysse --photo <dossier> --directions`, 16 images).
+- Phase 2, point 5 fait : l'auteur a choisi le **mélange Goutte-Matrice**, en liquid glass, après deux tours de quatre
+  directions.
+- Phase 2, point 6 en cours : trois variantes du mélange sont dessinées en clair et en sombre
+  (`abysse --photo <dossier> --directions`, 12 images).
 - **Non prouvé** : la déformation du fond au bord du verre n'existe que sur les images. À l'écran, seul le flou
-  l'est (`CreateHostBackdropBrush`). Un essai doit le dire avant le point 6.
-- **Suite : l'auteur choisit une direction ou un mélange**, puis phase 2, point 6. Aucun essai ne la bloque ; ceux qui
+  l'est (`CreateHostBackdropBrush`). Un essai doit le dire avant que les valeurs
+  aillent dans `defaut.toml`.
+- **Suite : l'auteur choisit une variante**, puis essai de la déformation et fin du point 6. Les autres essais qui
   restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
   nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -41,6 +43,7 @@
 | Profondeur | Par paliers : de l'extérieur, puis une DLL dans Explorer, puis des fenêtres choisies |
 | Style | Identité Abysse, vrai mélange de Nothing et de macOS, trouvée par essais visuels |
 | Matière | Liquid glass sur toutes les directions |
+| Direction | Mélange Goutte-Matrice : gélule et îlots de Goutte, grille de points et icônes d'une encre de Matrice |
 | Panneaux | Ceux de Windows d'abord, puis les nôtres : son, calendrier, batterie, réseau, Bluetooth |
 | Touche Windows | Lanceur Abysse après le dock, éteint par défaut |
 | Diffusion | Pour l'auteur, mais publiable |
@@ -136,7 +139,7 @@ Nouvelle crate `crates/rendu` (`abysse-rendu`) :
 | `src/icones.rs` | Icône d'application (`IShellItemImageFactory`) |
 | `src/photo.rs` | Rendu hors écran et PNG |
 | `src/verre.rs` | Liquid glass des images : déformation, couleurs séparées et lumière du bord ; calcul pur |
-| `themes/*.toml` | `goutte`, `matrice`, `bulles`, `fume` ; premier tour `points`, `verre`, `profondeur`, `relief` ; `defaut` |
+| `themes/*.toml` | `melange`, `melange-trame`, `melange-couleur` ; `defaut` ; anciennes, gardées sans être dessinées : `goutte`, `matrice`, `bulles`, `fume`, `points`, `verre`, `profondeur`, `relief` |
 
 À réutiliser : `Evenement`, `Verrou` et `Guetteur` (`attente.rs`), `Contexte` (`contexte.rs`), `journal::noter`, et le modèle
 de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
@@ -181,9 +184,9 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    d'applications livrées avec Windows ; un glyphe neutre remplace une icône introuvable. `regard` contrôle coupures,
    contraste et netteté avant l'envoi.
    - *Fini quand* l'auteur a reçu les images. **Arrêt : il choisit une direction ou un mélange.**
-   - **Images prêtes, choix attendu.** Second jeu, en liquid glass. Une direction est un fichier
+   - **Fait : mélange Goutte-Matrice.** Second jeu, en liquid glass. Une direction est un fichier
      `themes/{goutte,matrice,bulles,fume}.toml` ; le code est le même pour toutes, donc un mélange ne change que des
-     valeurs. Les quatre fichiers du premier tour restent jusqu'à l'accord de l'auteur, sans être dessinés. Images
+     valeurs. Les huit fichiers des deux tours restent jusqu'à l'accord de l'auteur, sans être dessinés. Images
      `<direction>-{clair,sombre}.png` à 100 %, et `-detail.png` : le même écran composé à 300 %.
    - `src/icones.rs` lit les icônes par le Shell (`shell:AppsFolder`), `src/chiffres.rs` porte l'heure en points.
    - Les icônes viennent de Windows : au tout premier passage, leurs pixels ont différé d'une unité sur 255 au plus ;
@@ -196,6 +199,10 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
 6. **Second tour** : la direction choisie affinée, deux ou trois variantes au plus.
    - *Fini quand* l'auteur valide. **Second arrêt.** Les valeurs vont dans `themes/defaut.toml` ; les autres directions
      restent jusqu'à son accord pour les supprimer.
+   - **Images prêtes, choix attendu.** Mêmes formes, même code ; seules des valeurs changent : `melange` (équilibré),
+     `melange-trame` (verre plus laiteux, grille plus visible, vers Nothing), `melange-couleur` (icônes en couleurs, grille
+     discrète, vers macOS).
+   - Reste après le choix : essai de la déformation à l'écran, reprises notées au point 5, valeurs dans `defaut.toml`.
 7. **Mouvements** : `abysse --demonstration` montre dock et barre factices, jamais actifs, au-dessus du bureau :
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
    secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.

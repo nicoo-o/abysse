@@ -20,20 +20,29 @@ use crate::fond::Couleurs;
 const NOM: &str = "theme.toml";
 const DEFAUT: &str = include_str!("../themes/defaut.toml");
 
-/// Les quatre directions proposées à l'auteur : chacune n'est qu'un fichier de thème.
-const DIRECTIONS: [(&str, &str); 4] = [
+/// Les variantes du mélange choisi par l'auteur : chacune n'est qu'un fichier de thème.
+const DIRECTIONS: [(&str, &str); 3] = [
+    ("melange", include_str!("../themes/melange.toml")),
+    (
+        "melange-trame",
+        include_str!("../themes/melange-trame.toml"),
+    ),
+    (
+        "melange-couleur",
+        include_str!("../themes/melange-couleur.toml"),
+    ),
+];
+/// Directions des deux premiers tours, gardées jusqu'à l'accord de l'auteur : plus dessinées, mais toujours lisibles.
+#[cfg(test)]
+const ANCIENNES: [(&str, &str); 8] = [
+    ("points", include_str!("../themes/points.toml")),
+    ("verre", include_str!("../themes/verre.toml")),
+    ("profondeur", include_str!("../themes/profondeur.toml")),
+    ("relief", include_str!("../themes/relief.toml")),
     ("goutte", include_str!("../themes/goutte.toml")),
     ("matrice", include_str!("../themes/matrice.toml")),
     ("bulles", include_str!("../themes/bulles.toml")),
     ("fume", include_str!("../themes/fume.toml")),
-];
-/// Premier tour, gardé jusqu'à l'accord de l'auteur : plus dessiné, mais toujours lisible.
-#[cfg(test)]
-const PREMIER_TOUR: [(&str, &str); 4] = [
-    ("points", include_str!("../themes/goutte.toml")),
-    ("verre", include_str!("../themes/matrice.toml")),
-    ("profondeur", include_str!("../themes/bulles.toml")),
-    ("relief", include_str!("../themes/fume.toml")),
 ];
 /// Bien plus qu'un thème complet et commenté, en octets.
 const TAILLE_MAX: u64 = 64 * 1024;
@@ -201,7 +210,7 @@ impl Theme {
         clippy::expect_used,
         reason = "textes figés à la compilation, lus par un test"
     )]
-    pub fn directions() -> [(&'static str, Self); 4] {
+    pub fn directions() -> [(&'static str, Self); 3] {
         DIRECTIONS.map(|(nom, texte)| (nom, Self::lire(texte).expect("direction valide")))
     }
 
@@ -429,8 +438,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn les_quatre_directions_sont_valides_et_differentes() {
-        for (nom, texte) in DIRECTIONS.into_iter().chain(PREMIER_TOUR) {
+    fn les_directions_sont_valides_et_differentes() {
+        for (nom, texte) in DIRECTIONS.into_iter().chain(ANCIENNES) {
             if let Err(erreur) = Theme::lire(texte) {
                 panic!("{nom} : {erreur}");
             }

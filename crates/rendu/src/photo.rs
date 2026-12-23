@@ -831,7 +831,7 @@ mod tests {
     fn chaque_direction_a_son_image() {
         let dossier = Dossier::nouveau("photo-directions");
         let images = prendre_directions(&dossier.0, None).unwrap();
-        assert_eq!(images.len(), 16);
+        assert_eq!(images.len(), 12);
         let contenus: Vec<_> = images.iter().map(|i| fs::read(i).unwrap()).collect();
         for (rang, contenu) in contenus.iter().enumerate() {
             assert!(
