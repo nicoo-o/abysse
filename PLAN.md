@@ -48,7 +48,7 @@ Rien ne masque la barre Windows avant que tous les retours soient prouvés.
 1. **État d'origine** : lire le masquage automatique (`ABM_GETSTATE`), l'écrire sur disque de façon atomique, une seule
    fois. Le fichier n'est effacé qu'après un retour relu et confirmé (`ABM_SETSTATE` répond toujours « vrai »).
 2. **Garde** : `abysse-garde.exe` attend la fin d'Abysse, puis rend la barre. Il porte lui-même le raccourci
-   Ctrl+Alt+Maj+F12, qui marche donc même si Abysse est figé. Abysse relance le garde s'il meurt, et rend la barre
+   Ctrl+Alt+Maj+F11 (F12 est réservé au débogueur), qui marche donc même si Abysse est figé. Abysse relance le garde s'il meurt, et rend la barre
    s'il n'y parvient pas.
 3. **Reprise** : au lancement, un état resté sur disque est rendu avant toute autre action. `abysse-garde --rendre`
    fait la même chose à la main.

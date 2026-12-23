@@ -8,6 +8,8 @@ try {
     $etapes = @(
         @{ Nom = 'format'; Args = 'fmt --all -- --check' },
         @{ Nom = 'clippy'; Args = 'clippy --workspace --all-targets --quiet -- -D warnings' },
+        # La fausse barre de `essai-retour.ps1` n'existe qu'avec sa feature.
+        @{ Nom = 'clippy, fausse barre'; Args = 'clippy --workspace --all-targets --all-features --quiet -- -D warnings' },
         @{ Nom = 'tests';  Args = 'test --workspace --quiet' }
     )
     foreach ($etape in $etapes) {

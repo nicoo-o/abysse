@@ -1,5 +1,15 @@
 //! Accès à Windows partagés par tout le projet.
 
+pub mod attente;
+pub mod barre;
+pub mod contexte;
+#[cfg(test)]
+mod essai;
+pub mod etat;
+pub mod filet;
+pub mod journal;
+pub mod processus;
+
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::System::SystemInformation::OSVERSIONINFOW;
 
