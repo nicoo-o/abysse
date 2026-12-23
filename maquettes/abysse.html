@@ -647,8 +647,8 @@ function composer() {
   // À largeur constante, les voisines s'écartent un peu à l'intérieur de leur place.
   const ecarte = APPS.map((_, i) => { const d = (S.c[i] - X) / ((vague + 1) * a); return !vague || elargit || Math.abs(d) >= 1 ? 0 : G * F * t.icone * .3 * Math.sin(Math.PI * d); });
   const dy = val('cd') * E.haut.dock, by = val('cb') * E.haut.barre;
-  // Vague de verre : une cloche large de 2,9 fois la hauteur du dock, centrée sous la souris.
-  const haute = C.mouvement.bosse * borner(val('B'), 0, 1), demi = S.wh * 1.45, cloche = v => { const u = Math.abs(v - X) / demi; return u < 1 ? haute * Math.cos(Math.PI * u / 2) ** 2 : 0; };
+  // Vague de verre : une cloche large de 2,9 fois la hauteur du dock, centrée sous la souris. Elle retombe quand un menu sort du dock, sinon elle le toucherait.
+  const haute = C.mouvement.bosse * borner(val('B'), 0, 1) * (menu && menu.i >= 0 ? 1 - borner(val('g'), 0, 1) : 1), demi = S.wh * 1.45, cloche = v => { const u = Math.abs(v - X) / demi; return u < 1 ? haute * Math.cos(Math.PI * u / 2) ** 2 : 0; };
   E.cloche = [x + sous, demi, haute];
   px($('dock'), { left:x, width:dl, transform:`translateY(${dy}px)` }); px($('barre'), { transform:`translateY(${by}px)` });
   const large = Math.max(t.temoin_actif, .01), petit = Math.min(1, t.temoin / large), cx = [];
@@ -863,8 +863,8 @@ for (const [s, n, a] of REGLAGES) $(`r-${s}-${n}`).oninput = e => { const c = e.
   poser('theme', 1); if (n === 'glisse') accorderEtats(); redessiner('place'); };
 // Curseur principal : passe par Vif, Souple et Liquide. Sa place se lit sur la durée d'apparition, propre à chacun.
 const CRANS = ['Vif','Souple','Liquide'].map(n => ALLURES[n]);
-$('raideur').oninput = e => { const v = +e.target.value * 2, i = Math.min(1, Math.floor(v)), k = v - i, [a, b] = [CRANS[i], CRANS[i + 1]], pas = Object.fromEntries(REGLAGES.map(g => [g[1], g[4]])); etat.avant = false;
-  for (const [s, n] of CLES_ALLURE) { const x = a[s]?.[n] ?? BASE[s][n], y = b[s]?.[n] ?? BASE[s][n], q = pas[n]; regler(s, n, typeof x === 'number' ? +(Math.round((x + (y - x) * k) / q) * q).toFixed(3) : k < .5 ? x : y); }
+$('raideur').oninput = e => { const v = +e.target.value * 2, i = Math.min(1, Math.floor(v)), k = v - i, [a, b] = [CRANS[i], CRANS[i + 1]], pas = Object.fromEntries(REGLAGES.map(g => [g[0] + '.' + g[1], g[4]])); etat.avant = false;
+  for (const [s, n] of CLES_ALLURE) { const x = a[s]?.[n] ?? BASE[s][n], y = b[s]?.[n] ?? BASE[s][n], q = pas[s + '.' + n]; regler(s, n, typeof x === 'number' ? +(Math.round((x + (y - x) * k) / q) * q).toFixed(3) : k < .5 ? x : y); }
   accorderPanneau(); poser('theme', 1); accorderEtats(); redessiner('place'); };
 const raideur = () => { const v = C.durees.apparition, [a, b, c] = CRANS.map(q => q.durees.apparition); return borner(v < b ? (v - a) / (b - a) / 2 : .5 + (v - b) / (c - b) / 2, 0, 1); };
 function toml() {
