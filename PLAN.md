@@ -6,9 +6,12 @@
   de retour passent sur une fausse barre et sur la **vraie**, avec et sans masquage automatique d'origine
   (`tools/essai-origine.ps1` pour le second cas). Masquée 60 s, la vraie barre le reste, même quand Win+T la fait
   remonter (`tools/mesure-tenue.ps1`).
+- Espace réservé en bord d'écran : Windows le rend seul en moins de 0,3 s si le programme est tué
+  (`tools/mesure-espace.ps1`). Le garde n'a rien à faire pour un Abysse mort ; un Abysse figé reste à essayer.
 - Identité des fenêtres, musique et luminosité sont lisibles : `docs/mesures.md`.
 - **Suite : les mesures qui restent sur la vraie barre, listées dans `docs/mesures.md`.** Chacune demande l'accord de
-  l'auteur : les accords déjà donnés ne couvrent que les six cas, avec les deux réglages, et la minute de masquage.
+  l'auteur : les accords déjà donnés ne couvrent que les six cas, avec les deux réglages, la minute de masquage
+  et l'espace réservé.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -60,7 +63,7 @@ Rien ne masque la barre Windows avant que tous les retours soient prouvés.
 4. **Masquage** : masquage automatique, puis barre transparente qui laisse passer les clics. Jamais
    `ShowWindow(SW_HIDE)`, qu'Explorer annule. Éteint par défaut.
 5. **Essais des inconnues**, dans `crates/systeme/examples/`, résultats dans `docs/mesures.md` :
-   - espace réservé qui reste, ou non, si le programme meurt sans `ABM_REMOVE` ;
+   - ~~espace réservé si le programme meurt sans `ABM_REMOVE`~~ : mesuré, Windows le rend seul ;
    - barre masquée qui revient, ou non, par-dessus le dock ;
    - identité (AUMID) lisible sur les fenêtres des autres programmes ;
    - musique en cours sans paquet MSIX ; luminosité sans droits administrateur.

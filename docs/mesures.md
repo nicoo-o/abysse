@@ -57,10 +57,22 @@ Avant cela, sur la fausse barre (`./tools/essai-origine.ps1`, 31 s) : le réglag
 quand il est tué, barre masquée. Non essayé : le script et son veilleur tués ensemble. La barre resterait toujours
 affichée, donc utilisable, et le lancement suivant avec `-Vraie` remettrait le réglage.
 
+## 2026-12-23 : espace réservé après une mort brutale, build 26300
+
+`./tools/mesure-espace.ps1`, panneau Terminal, barre en masquage automatique. Une fenêtre à nous réserve 40 px en haut
+de l'écran (`ABM_NEW`, `ABM_SETPOS`), sans Abysse et sans toucher à la barre. Zone de travail lue toutes les 50 ms.
+
+- Fermeture propre, avec `ABM_REMOVE` : zone d'origine revenue 134 ms après la fin du programme.
+- Programme tué sans `ABM_REMOVE`, trois fois : **Windows rend l'espace tout seul**, en 231, 257 et 193 ms. Une nouvelle
+  réserve, posée puis retirée, ne fait pas revenir l'ancienne.
+- Zone finale identique à l'origine (0,0,2560,1600). Le garde n'a donc rien à rendre pour l'espace réservé d'un Abysse
+  mort.
+- Non essayé : un programme figé mais vivant (sa réserve devrait rester), un autre bord, plusieurs écrans, un
+  redémarrage d'Explorer. Les retours de secours du script n'ont pas servi, donc leur effet n'est pas prouvé.
+
 ## Reste à mesurer, sur la vraie barre et après accord
 
 - la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur) ;
-- l'espace réservé reste, ou non, après une mort sans `ABM_REMOVE` ;
 - l'écriture de la luminosité, à la valeur déjà en place.
 
 ## Limites connues
