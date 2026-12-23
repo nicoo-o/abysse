@@ -3,11 +3,19 @@
 //! Deux voies de lecture : le périphérique `\\.\LCD`, dont la lecture est documentée comme retirée, et WMI, qui la
 //! remplace. Sans argument, l'essai ne fait que lire. Avec `--ecrire`, il réécrit par WMI la valeur lue juste avant :
 //! il prouve que l'appel passe sans erreur, pas qu'une autre valeur change l'écran.
+//!
+//! Avec `--baisser`, il baisse la luminosité de 10 points pendant 2 s, puis rend l'origine. Un second processus,
+//! `--filet <origine>`, attend sur son entrée standard : si elle se ferme sans « rendu » (erreur, plantage, arrêt
+//! forcé de l'essai), il rend l'origine lui-même.
 
 use std::error::Error;
 use std::ffi::c_void;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
-use std::time::Instant;
+use std::os::windows::process::CommandExt as _;
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Devices::Display::{DISPLAY_BRIGHTNESS, IOCTL_VIDEO_QUERY_DISPLAY_BRIGHTNESS};
 use windows::Win32::Foundation::HANDLE;
@@ -20,6 +28,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
+use windows::Win32::System::Threading::DETACHED_PROCESS;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::Wmi::{
     IWbemClassObject, IWbemLocator, IWbemServices, WBEM_FLAG_FORWARD_ONLY,
@@ -27,6 +36,11 @@ use windows::Win32::System::Wmi::{
 };
 use windows::core::{BSTR, w};
 
+/// Baisse essayée, en points, et sa durée.
+const BAISSE: u8 = 10;
+const DUREE: Duration = Duration::from_secs(2);
+/// Délai laissé à l'écran pour annoncer la valeur écrite.
+const DELAI_RELECTURE: Duration = Duration::from_secs(1);
 /// Délai laissé à WMI, en millisecondes.
 const DELAI_WMI: i32 = 5_000;
 
@@ -157,8 +171,8 @@ fn valeur_sure() -> Result<u8, Box<dyn Error>> {
     }
 }
 
-/// Réécrit la valeur déjà en place, puis la rend pour comparaison.
-fn reecrire() -> Result<u8, Box<dyn Error>> {
+/// Écrit `demandee`, ou la valeur déjà en place si rien n'est demandé, puis rend la valeur écrite.
+fn ecrire(demandee: Option<u8>) -> Result<u8, Box<dyn Error>> {
     let services = services_wmi()?;
     let requete = "SELECT * FROM WmiMonitorBrightnessMethods WHERE Active=TRUE";
     let ecrans = objets_wmi(&services, requete)?;
@@ -193,7 +207,10 @@ fn reecrire() -> Result<u8, Box<dyn Error>> {
     }?;
 
     // Lue au dernier moment, pour ne pas défaire un réglage que l'auteur viendrait de changer.
-    let valeur = valeur_sure()?;
+    let valeur = match demandee {
+        Some(valeur) => valeur,
+        None => valeur_sure()?,
+    };
     for (nom, nombre) in [(w!("Timeout"), 1), (w!("Brightness"), i32::from(valeur))] {
         // SAFETY: nom constant ; le VARIANT vit pendant l'appel, qui le copie.
         unsafe { parametres.Put(nom, 0, &VARIANT::from(nombre), 0) }?;
@@ -223,7 +240,9 @@ fn reecrire() -> Result<u8, Box<dyn Error>> {
             format!("{retour:?}")
         }
     };
-    println!(
+    // Pas de `println!` : il panique si l'essai est mort et que le filet écrit dans un tube fermé.
+    let _ = writeln!(
+        std::io::stdout(),
         "écriture : {valeur} % ({duree} ms), sortie déclarée : {}, retour : {retour}",
         sortie.is_some()
     );
@@ -249,23 +268,103 @@ fn lire() {
     }
 }
 
+/// Attend que les deux voies annoncent `cible`, et rend le temps que cela a pris.
+fn attendre(cible: u8) -> Result<Duration, Box<dyn Error>> {
+    let depart = Instant::now();
+    loop {
+        let lue = valeur_sure();
+        if matches!(lue, Ok(valeur) if valeur == cible) {
+            return Ok(depart.elapsed());
+        }
+        if depart.elapsed() > DELAI_RELECTURE {
+            return Err(format!("{cible} % attendus, lu : {lue:?}").into());
+        }
+        sleep(Duration::from_millis(20));
+    }
+}
+
+/// Second processus : rend `origine` si l'essai disparaît sans avoir dit « rendu ».
+fn filet(origine: u8) -> Result<(), Box<dyn Error>> {
+    println!("pret");
+    let mut recu = String::new();
+    // Une lecture en échec compte comme un essai disparu.
+    let _ = std::io::stdin().read_to_string(&mut recu);
+    if recu.trim() != "rendu" {
+        ecrire(Some(origine))?;
+        attendre(origine)?;
+    }
+    Ok(())
+}
+
+/// Baisse la luminosité, attend, puis rend l'origine.
+fn baisser_puis_rendre(origine: u8, cible: u8) -> Result<(), Box<dyn Error>> {
+    let depart = Instant::now();
+    ecrire(Some(cible))?;
+    println!(
+        "{cible} % annoncés après {} ms",
+        attendre(cible)?.as_millis()
+    );
+    sleep(DUREE.saturating_sub(depart.elapsed()));
+    ecrire(Some(origine))?;
+    println!(
+        "{origine} % annoncés après {} ms",
+        attendre(origine)?.as_millis()
+    );
+    Ok(())
+}
+
+fn baisser() -> Result<(), Box<dyn Error>> {
+    let origine = valeur_sure()?;
+    let cible = origine
+        .checked_sub(BAISSE)
+        .filter(|cible| *cible >= BAISSE)
+        .ok_or("luminosité déjà trop basse pour l'essai")?;
+    // Détaché du terminal : un Ctrl+C ne l'arrête pas avec l'essai.
+    let mut veilleur = Command::new(std::env::current_exe()?)
+        .args(["--filet", &origine.to_string()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .creation_flags(DETACHED_PROCESS.0)
+        .spawn()?;
+    let mut entree = veilleur.stdin.take().ok_or("filet sans entrée")?;
+    // Gardée jusqu'à la fin : le filet écrit dedans.
+    let mut sortie = BufReader::new(veilleur.stdout.take().ok_or("filet sans sortie")?);
+    let mut ligne = String::new();
+    sortie.read_line(&mut ligne)?;
+    if ligne.trim() != "pret" {
+        return Err("le filet n'est pas prêt : rien n'est baissé".into());
+    }
+    let essai = baisser_puis_rendre(origine, cible);
+    if essai.is_ok() {
+        entree.write_all(b"rendu")?;
+    }
+    // Ferme l'entrée du filet : sans « rendu », il rend l'origine.
+    drop(entree);
+    let fin = veilleur.wait()?;
+    essai?;
+    if !fin.success() {
+        return Err(format!("filet : {fin}").into());
+    }
+    println!("relecture : {} %, origine {origine} %", valeur_sure()?);
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
-    let ecrire = match std::env::args().nth(1).as_deref() {
-        None => false,
-        Some("--ecrire") => true,
-        Some(autre) => return Err(format!("argument inconnu : {autre}").into()),
-    };
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     // SAFETY: premier appel COM de ce fil, qui vit jusqu'à la fin du programme.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
-    lire();
-    if ecrire {
-        let ecrite = reecrire()?;
-        lire();
-        let relue = valeur_sure()?;
-        if relue != ecrite {
-            return Err(format!("{ecrite} % écrits, {relue} % relus").into());
+    match arguments[..] {
+        [] => lire(),
+        ["--ecrire"] => {
+            lire();
+            let ecrite = ecrire(None)?;
+            attendre(ecrite)?;
+            println!("relecture : {ecrite} %, inchangée");
         }
-        println!("relecture : {relue} %, inchangée");
+        ["--baisser"] => baisser()?,
+        ["--filet", origine] => filet(origine.parse()?)?,
+        _ => return Err(format!("arguments inconnus : {arguments:?}").into()),
     }
     Ok(())
 }

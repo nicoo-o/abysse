@@ -75,20 +75,32 @@ de l'écran (`ABM_NEW`, `ABM_SETPOS`), sans Abysse et sans toucher à la barre. 
 `cargo run -p abysse-systeme --example luminosite -- --ecrire`, sans droit administrateur, sur secteur. L'essai réécrit
 par WMI (`WmiSetBrightness`) la valeur déjà en place, 70 %, et aucune autre.
 
-- Deux essais, appel passé sans erreur en 13 et 6 ms. Relu à 70 % par le périphérique et par WMI, puis, au premier essai, par PowerShell tout de suite
-  et 3 s après.
+- Deux essais, appel passé sans erreur en 13 et 6 ms. Relu à 70 % par le périphérique et par WMI, puis, au premier
+  essai, par PowerShell tout de suite et 3 s après.
 - Réglages d'affichage du mode d'alimentation (`powercfg /query SCHEME_CURRENT SUB_VIDEO`) identiques avant et après.
 - **Portée** : `WmiSetBrightness` ne rend aucun résultat ici (ni sortie déclarée, ni objet), donc le seul signal est
-  l'absence d'erreur. Rien ne prouve encore qu'une autre valeur change l'écran : le code devra relire après écriture.
+  l'absence d'erreur. Le code devra relire après écriture.
 - Selon la documentation, la valeur écrite tient jusqu'au prochain changement du mode d'alimentation (secteur ou
   batterie, démarrage, reprise). Non essayé.
 - Le périphérique annonce la source « batterie » (2) alors que le PC est sur secteur : ne pas s'en servir pour choisir
   entre ses deux valeurs, WMI donne la valeur active.
 
+## 2026-12-23 : autre luminosité, puis retour, build 26300
+
+`cargo run -p abysse-systeme --example luminosite -- --baisser` : 10 points de moins pendant 2 s, puis l'origine. Lancé
+une fois, de 70 à 60 %, sur secteur et sans droit administrateur.
+
+- Aller et retour annoncés par les deux voies en 5 et 6 ms. Un relevé PowerShell à part (108 lectures) voit 70, 60, puis
+  70 environ 2 s plus tard, sans palier intermédiaire. Réglages d'affichage du mode d'alimentation inchangés.
+- Retour assuré par un second processus, `--filet`, essayé avant la baisse, à 70 % : entrée fermée sans « rendu », il
+  réécrit l'origine, même si sa sortie est fermée aussi ; avec « rendu », il ne touche à rien.
+- **Portée** : ce sont des valeurs annoncées par Windows. La baisse vue à l'œil reste à confirmer par l'auteur.
+- Non essayé : l'essai tué pendant la baisse, l'essai et le filet tués ensemble (la luminosité resterait basse, les
+  touches du clavier la remontent), un passage secteur ou batterie pendant la baisse.
+
 ## Reste à mesurer, après accord
 
-- la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur) ;
-- l'écriture d'une autre luminosité, avec retour à la valeur d'origine.
+- la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur).
 
 ## Limites connues
 
