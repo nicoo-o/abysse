@@ -1,4 +1,5 @@
-//! Point d'entrée d'Abysse : le filet de sécurité, le masquage de la barre, éteint par défaut, et le mode photo.
+//! Point d'entrée d'Abysse : le filet de sécurité, le masquage de la barre, éteint par défaut, la démonstration des
+//! mouvements et le mode photo.
 
 mod masquage;
 
@@ -8,15 +9,17 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use abysse_rendu::photo;
-use abysse_systeme::attente::{Evenement, Guetteur, Verrou};
+use abysse_rendu::fenetre::declarer_dpi;
+use abysse_rendu::theme::Theme;
+use abysse_rendu::{demonstration, photo};
+use abysse_systeme::attente::{Evenement, Guetteur, RACCOURCI, Verrou};
 use abysse_systeme::contexte::Contexte;
 use abysse_systeme::filet::{Filet, Retour, SansEtat};
 use abysse_systeme::{build_windows, est_windows_11};
 
 const FERMETURE_MS: u32 = 10_000;
 
-const USAGE: &str = "Usage : abysse [--masquer-barre | --quitter | --photo <dossier> [--directions] [--fond <image>]]";
+const USAGE: &str = "Usage : abysse [--masquer-barre | --demonstration | --quitter | --photo <dossier> [--directions] [--fond <image>]]";
 
 fn main() -> ExitCode {
     let issue = std::env::args_os()
@@ -37,8 +40,9 @@ fn main() -> ExitCode {
 fn executer(arguments: &[String]) -> Result<(), Box<dyn Error>> {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments[..] {
-        [] => demarrer(false),
-        ["--masquer-barre"] => demarrer(true),
+        [] => demarrer(Mode::Rien),
+        ["--masquer-barre"] => demarrer(Mode::Masquer),
+        ["--demonstration"] => demarrer(Mode::Demonstration),
         ["--quitter"] => quitter(),
         ["--photo", dossier, ref options @ ..] if !dossier.starts_with("--") => {
             photographier(dossier, options)
@@ -86,7 +90,15 @@ fn quitter() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn demarrer(masquer: bool) -> Result<(), Box<dyn Error>> {
+/// Ce que fait la session une fois la reprise terminée.
+#[derive(Clone, Copy)]
+enum Mode {
+    Rien,
+    Masquer,
+    Demonstration,
+}
+
+fn demarrer(mode: Mode) -> Result<(), Box<dyn Error>> {
     let build = build_windows().ok_or("version de Windows illisible")?;
     if !est_windows_11(build) {
         return Err(format!("build {build} : Windows 11 est requis").into());
@@ -98,6 +110,11 @@ fn demarrer(masquer: bool) -> Result<(), Box<dyn Error>> {
     quitter.effacer()?;
     let filet = Rc::new(Filet::ouvrir(&contexte, "abysse")?);
 
+    if matches!(mode, Mode::Demonstration) {
+        // Avant toute fenêtre, celle du guetteur comprise.
+        declarer_dpi()?;
+    }
+
     // Reprise : ce qu'une session précédente a laissé se rend avant tout.
     let a_la_fin = Rc::clone(&filet);
     let guetteur = Guetteur::creer(Rc::new(move || {
@@ -107,10 +124,26 @@ fn demarrer(masquer: bool) -> Result<(), Box<dyn Error>> {
         Retour::Rien => {}
         retour => println!("Reprise : {retour}"),
     }
-    if !masquer {
-        println!("Windows 11, build {build} : pris en charge. Masquage de la barre éteint.");
-        return Ok(());
+    match mode {
+        Mode::Rien => {
+            println!("Windows 11, build {build} : pris en charge. Masquage de la barre éteint.");
+            Ok(())
+        }
+        Mode::Masquer => {
+            filet.secours().effacer()?;
+            masquage::tenir(&contexte, &filet, &quitter, &guetteur)
+        }
+        Mode::Demonstration => {
+            filet.secours().effacer()?;
+            if let Err(raison) = guetteur.enregistrer_raccourci() {
+                eprintln!("{RACCOURCI} est déjà pris : {raison}");
+            }
+            let arrets = [&quitter, filet.secours()];
+            Ok(demonstration::montrer(
+                &Theme::charger(&contexte),
+                &guetteur,
+                &arrets,
+            )?)
+        }
     }
-    filet.secours().effacer()?;
-    masquage::tenir(&contexte, &filet, &quitter, &guetteur)
 }

@@ -15,10 +15,11 @@
 - Phase 2, point 1 fait : une fenêtre jamais active obtient bien le flou de ce qui est derrière elle, avec
   `CreateHostBackdropBrush` (`docs/mesures.md`).
 - Phase 2, point 2 fait : le socle (`crates/rendu`) affiche une fenêtre nette et la redessine au pixel près après une
-  recréation forcée des périphériques, huit passages sur huit (`--example socle`, `docs/mesures.md`). L'exécutable
-  `abysse` ne s'en sert pas encore. Une vraie perte de carte et de vrais changements de réglages restent non vérifiés.
+  recréation forcée des périphériques, huit passages sur huit (`--example socle`, `docs/mesures.md`). `abysse`
+  ne s'en sert que pour `--demonstration`. Une vraie perte de carte et de vrais changements de réglages restent non
+  vérifiés.
 - Phase 2, point 3 fait : le thème (`crates/rendu/src/theme.rs`, `themes/defaut.toml`) est lu, borné et remplacé en entier
-  par celui par défaut au moindre défaut. L'exemple `socle` s'en sert ; `abysse` ne le charge pas encore.
+  par celui par défaut au moindre défaut. L'exemple `socle`, `--photo` et `--demonstration` s'en servent.
 - Phase 2, point 4 fait : `abysse --photo <dossier> [--fond <image>]` écrit quatre images du dock et de la barre d'exemple,
   identiques octet pour octet d'un passage à l'autre. Il ne touche à rien de Windows.
 - Phase 2, point 5 fait : l'auteur a choisi le **mélange Goutte-Matrice**, en liquid glass, après deux tours de quatre
@@ -31,9 +32,11 @@
 - **Reste ouvert** : au repos, 0 verre dessiné, mais la capture réveille le programme quand autre chose bouge à l'écran
   (2,4 et 5,7 % d'un cœur mesurés, pour un objectif de 0,1 %). À régler avant d'allumer l'option pour la vraie barre.
 - **À décider par l'auteur** : l'accord pour supprimer les thèmes non retenus.
-- **Suite : point 7.** Les autres essais qui restent sont dans `docs/mesures.md`. Les accords
-  donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie barre ou un nouveau redémarrage
-  d'Explorer se redemande.
+- Phase 2, point 7 codé, **durées à valider par l'auteur** : `abysse --demonstration` enchaîne les mouvements du dock et
+  de la barre factices avec Ctrl+Alt+Maj+F10. La vraie barre n'est pas masquée.
+- **Suite : l'auteur essaie la démonstration, survol à la souris compris, puis point 8.** Les autres essais qui restent
+  sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la
+  vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -217,6 +220,19 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
    secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.
    - *Fini quand* l'auteur valide les durées, puis elles vont dans le thème.
+   - **Codé, à valider** (`crates/rendu/src/demonstration.rs`). Ctrl+Alt+Maj+F10 joue le mouvement suivant : apparition,
+     survol, lancement, ouverture, fermeture, fin du survol, disparition, puis de nouveau l'apparition. Ctrl+Alt+Maj+F11 ferme.
+   - Durées proposées, dans `[durees]` de `defaut.toml`, à essayer par `theme.toml` : survol 120 ms, apparition 240,
+     lancement 320, ouverture 240, fermeture 160.
+   - Choix : un seul rebond par lancement, un clic ne fait rien, pas de vrai verre ni d'ombre. Animations coupées dans
+     Windows : les changements sont immédiats et le rebond disparaît.
+   - Essayé au clavier et par captures, build 26300, à 150 % : le premier plan ne change pas, 0 ms de processeur en 4 s
+     au repos, fermetures par `--quitter`, par le raccourci et seule (`docs/mesures.md`).
+   - Relu par `rust-reviewer`. Corrigé : fenêtres cachées une fois sorties de l'écran (elles prenaient encore les clics),
+     zone de travail suivie, survol relu à chaque mouvement, icônes trop lentes remplacées après 5 s, arrêt prioritaire.
+   - Connu : sélectionner du texte dans la console bloque la démonstration tant que la sélection dure.
+   - Non vérifié : le survol à la souris, le changement d'écran, d'échelle ou de zone de travail pendant la démonstration,
+     des icônes réellement lentes, une vraie perte de carte, les animations coupées dans les vrais réglages de Windows (seulement dans les tests).
 8. **Clôture** : `tools/mesure-repos.ps1`, relecture `rust-reviewer`, corrections, état à jour ici.
 
 Les points 1 et 2 repassent en mode plan s'ils résistent à deux essais.

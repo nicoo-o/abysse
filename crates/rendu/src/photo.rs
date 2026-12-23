@@ -53,10 +53,10 @@ const ECRAN: D2D_SIZE_U = D2D_SIZE_U {
 const FORMAT_REFUSE: HRESULT = HRESULT(0x8898_2F80_u32.cast_signed());
 
 /// COM ouvert sur ce fil. À déclarer avant les objets qui en dépendent : il se ferme après eux.
-struct Com(PhantomData<*const ()>);
+pub(crate) struct Com(PhantomData<*const ()>);
 
 impl Com {
-    fn ouvrir() -> Result<Self> {
+    pub(crate) fn ouvrir() -> Result<Self> {
         // SAFETY: appel sans pointeur ; `Drop` le referme sur le même fil, le type n'étant pas `Send`.
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
         Ok(Self(PhantomData))
@@ -156,12 +156,12 @@ fn photographier(
     Ok(ecrites)
 }
 
-fn fabrique_images() -> Result<IWICImagingFactory> {
+pub(crate) fn fabrique_images() -> Result<IWICImagingFactory> {
     // SAFETY: COM est ouvert sur ce fil par l'appelant.
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
 }
 
-fn contexte(gpu: &Gpu) -> Result<ID2D1DeviceContext> {
+pub(crate) fn contexte(gpu: &Gpu) -> Result<ID2D1DeviceContext> {
     // SAFETY: périphérique vivant.
     unsafe {
         gpu.d2d()
@@ -301,7 +301,7 @@ fn composer(
 }
 
 /// Met les icônes aux couleurs du thème et les confie au contexte.
-fn preparer(
+pub(crate) fn preparer(
     contexte: &ID2D1DeviceContext,
     icones: &[Option<Icone>],
     palette: &Palette,

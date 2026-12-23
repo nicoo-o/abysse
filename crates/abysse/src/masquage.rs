@@ -103,8 +103,8 @@ fn veiller(
                 delai = remasquer(filet, &mut essais)?;
             }
             Reveil::Delai => delai = remasquer(filet, &mut essais)?,
-            // Ce raccourci appartient au garde.
-            Reveil::Raccourci => {}
+            // Le raccourci de secours appartient au garde, l'autre à la démonstration.
+            Reveil::Raccourci | Reveil::Suite => {}
         }
     }
 }
@@ -167,7 +167,7 @@ fn lancer_garde(
                 return Err("le garde s'est arrêté au démarrage : voir journal.txt".into());
             }
             Reveil::BarreCreee => barre_creee = true,
-            Reveil::Raccourci => {}
+            Reveil::Raccourci | Reveil::Suite => {}
             Reveil::Delai => {
                 processus.kill()?;
                 return Err("le garde ne répond pas".into());

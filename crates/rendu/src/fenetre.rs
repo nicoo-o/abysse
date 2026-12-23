@@ -1,5 +1,7 @@
 //! Fenêtre sans cadre, jamais active, entièrement dessinée par Composition.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use abysse_systeme::attente::Evenement;
@@ -8,15 +10,18 @@ use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
+use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, IDC_ARROW,
-    LoadCursorW, RegisterClassExW, SPI_SETHIGHCONTRAST, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_CLOSE,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_NOACTIVATE,
-    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    LoadCursorW, RegisterClassExW, SPI_SETHIGHCONTRAST, SPI_SETWORKAREA, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    WINDOW_EX_STYLE, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_MOUSEMOVE, WM_SETTINGCHANGE,
+    WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::Vector2;
@@ -67,16 +72,25 @@ impl Echelle {
     }
 }
 
-/// La fenêtre de Windows et l'événement que sa procédure signale.
+/// Ce que la procédure de la fenêtre laisse à son propriétaire.
+struct Signaux {
+    changement: Arc<Evenement>,
+    /// La souris, en pixels depuis le coin de la fenêtre. `None` quand elle est ailleurs.
+    pointeur: Cell<Option<(i32, i32)>>,
+    /// Signalé quand `pointeur` change.
+    bouge: Evenement,
+}
+
+/// La fenêtre de Windows et les signaux que sa procédure remplit.
 struct Hote {
     hwnd: HWND,
     /// `GWLP_USERDATA` pointe dessus tant que la fenêtre existe.
-    _changement: Arc<Evenement>,
+    signaux: Rc<Signaux>,
 }
 
 impl Drop for Hote {
     fn drop(&mut self) {
-        // Les derniers messages arrivent pendant la destruction : ils ne trouveront plus l'événement.
+        // Les derniers messages arrivent pendant la destruction : ils ne trouveront plus les signaux.
         // SAFETY: fenêtre vivante, créée par ce fil.
         unsafe { SetWindowLongPtrW(self.hwnd, GWLP_USERDATA, 0) };
         // SAFETY: idem ; elle n'est détruite qu'ici, la procédure ignorant `WM_CLOSE`.
@@ -95,7 +109,8 @@ pub struct Fenetre {
 impl Fenetre {
     /// Crée la fenêtre. `titre` ne s'affiche pas, il sert aux lecteurs d'écran.
     ///
-    /// `changement` est signalé quand l'échelle, le contraste élevé ou la disposition des écrans change.
+    /// `changement` est signalé quand l'échelle, le contraste élevé, la zone de travail ou la disposition des écrans
+    /// change.
     ///
     /// # Errors
     /// Windows refuse la fenêtre ou sa cible de composition.
@@ -106,6 +121,12 @@ impl Fenetre {
         changement: &Arc<Evenement>,
     ) -> Result<Self> {
         const CLASSE: PCWSTR = w!("AbysseSurface");
+        // Avant la fenêtre : un refus ici n'en laisse pas une sans propriétaire.
+        let signaux = Rc::new(Signaux {
+            changement: Arc::clone(changement),
+            pointeur: Cell::new(None),
+            bouge: Evenement::anonyme()?,
+        });
         // SAFETY: `None` désigne l'exécutable en cours, toujours chargé.
         let module = unsafe { GetModuleHandleW(None) }?;
         // SAFETY: curseur fourni par Windows, partagé, jamais à libérer.
@@ -143,12 +164,10 @@ impl Fenetre {
                 None,
             )
         }?;
-        let hote = Hote {
-            hwnd,
-            _changement: Arc::clone(changement),
-        };
-        // SAFETY: fenêtre de ce fil ; `hote` garde l'événement en vie et retire le pointeur avant de le lâcher.
-        unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, Arc::as_ptr(changement) as isize) };
+        let hote = Hote { hwnd, signaux };
+        let adresse = Rc::as_ptr(&hote.signaux) as isize;
+        // SAFETY: fenêtre de ce fil ; `hote` garde les signaux en vie et retire le pointeur avant de les lâcher.
+        unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, adresse) };
 
         let interop: ICompositorDesktopInterop = atelier.compositeur().cast()?;
         // SAFETY: fenêtre vivante de ce fil, qui n'a pas encore de cible.
@@ -166,6 +185,18 @@ impl Fenetre {
     #[must_use]
     pub const fn hwnd(&self) -> HWND {
         self.hote.hwnd
+    }
+
+    /// La souris, en pixels depuis le coin de la fenêtre, ou `None` si elle est ailleurs.
+    #[must_use]
+    pub fn pointeur(&self) -> Option<(i32, i32)> {
+        self.hote.signaux.pointeur.get()
+    }
+
+    /// Signalé quand `pointeur` change : à effacer avant de le relire.
+    #[must_use]
+    pub fn bouge(&self) -> &Evenement {
+        &self.hote.signaux.bouge
     }
 
     /// Visuel sous lequel insérer le contenu, en pixels physiques.
@@ -198,9 +229,11 @@ impl Fenetre {
         let _ = unsafe { ShowWindow(self.hwnd(), SW_SHOWNOACTIVATE) };
     }
 
+    /// Cache la fenêtre. La souris n'y est plus, même si Windows ne le dit pas.
     pub fn cacher(&self) {
         // SAFETY: fenêtre vivante. Le retour dit seulement si elle était visible.
         let _ = unsafe { ShowWindow(self.hwnd(), SW_HIDE) };
+        pointer(self.hwnd(), None);
     }
 }
 
@@ -230,11 +263,23 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
             signaler(hwnd);
             LRESULT(0)
         }
+        WM_MOUSEMOVE => {
+            // Deux coordonnées signées de 16 bits.
+            pointer(
+                hwnd,
+                Some((i32::from(l.0 as i16), i32::from((l.0 >> 16) as i16))),
+            );
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            pointer(hwnd, None);
+            LRESULT(0)
+        }
         // La fenêtre appartient à `Fenetre` : personne d'autre ne la ferme.
         WM_CLOSE => LRESULT(0),
         _ => {
-            if message == WM_DISPLAYCHANGE
-                || message == WM_SETTINGCHANGE && w.0 == SPI_SETHIGHCONTRAST.0 as usize
+            let reglages = [SPI_SETHIGHCONTRAST, SPI_SETWORKAREA].map(|reglage| reglage.0 as usize);
+            if message == WM_DISPLAYCHANGE || message == WM_SETTINGCHANGE && reglages.contains(&w.0)
             {
                 signaler(hwnd);
             }
@@ -244,12 +289,38 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     }
 }
 
-fn signaler(hwnd: HWND) {
+/// Les signaux de la fenêtre, le temps d'un message qu'elle reçoit.
+fn signaux<'a>(hwnd: HWND) -> Option<&'a Signaux> {
     // SAFETY: fenêtre qui reçoit un message, donc vivante.
     let adresse = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) };
-    // SAFETY: zéro, ou l'événement que `Hote` garde en vie tant que cette adresse est posée.
-    if let Some(changement) = unsafe { (adresse as *const Evenement).as_ref() } {
-        let _ = changement.signaler();
+    // SAFETY: zéro, ou les signaux que `Hote` garde en vie tant que cette adresse est posée.
+    unsafe { (adresse as *const Signaux).as_ref() }
+}
+
+fn signaler(hwnd: HWND) {
+    if let Some(signaux) = signaux(hwnd) {
+        let _ = signaux.changement.signaler();
+    }
+}
+
+fn pointer(hwnd: HWND, position: Option<(i32, i32)>) {
+    let Some(signaux) = signaux(hwnd) else {
+        return;
+    };
+    let avant = signaux.pointeur.replace(position);
+    if avant.is_none() && position.is_some() {
+        // Windows oublie la demande à chaque sortie : elle se refait à chaque entrée.
+        let mut suivi = TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: hwnd,
+            dwHoverTime: 0,
+        };
+        // SAFETY: `suivi` est complet et valide pendant l'appel ; la fenêtre est vivante.
+        let _ = unsafe { TrackMouseEvent(&raw mut suivi) };
+    }
+    if avant != position {
+        let _ = signaux.bouge.signaler();
     }
 }
 

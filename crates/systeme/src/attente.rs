@@ -15,7 +15,8 @@ use windows::Win32::System::Threading::{
     SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, UnregisterHotKey, VK_F11,
+    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey,
+    UnregisterHotKey, VK_F10, VK_F11,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, MSG, MWMO_INPUTAVAILABLE,
@@ -28,6 +29,11 @@ use windows::core::{Error, HSTRING, PCWSTR, Result, w};
 /// Raccourci de secours. F12 est réservé au débogueur par Windows.
 pub const RACCOURCI: &str = "Ctrl+Alt+Maj+F11";
 const ID_RACCOURCI: i32 = 1;
+/// Raccourci qui joue le mouvement suivant de la démonstration.
+pub const SUITE: &str = "Ctrl+Alt+Maj+F10";
+const ID_SUITE: i32 = 2;
+const TOUCHES: HOT_KEY_MODIFIERS =
+    HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_ALT.0 | MOD_SHIFT.0 | MOD_NOREPEAT.0);
 
 fn posseder(handle: HANDLE) -> OwnedHandle {
     // SAFETY: appelée seulement sur un handle neuf, non nul, que Windows vient de nous confier.
@@ -155,6 +161,8 @@ pub enum Reveil {
     Objet(usize),
     /// Le raccourci de secours a été frappé.
     Raccourci,
+    /// Le raccourci de la démonstration a été frappé.
+    Suite,
     /// Explorer vient de recréer sa barre (ou l'échelle de l'écran principal a changé).
     BarreCreee,
     Delai,
@@ -162,6 +170,7 @@ pub enum Reveil {
 
 thread_local! {
     static RACCOURCI_FRAPPE: Cell<bool> = const { Cell::new(false) };
+    static SUITE_FRAPPEE: Cell<bool> = const { Cell::new(false) };
     static BARRE_CREEE: Cell<bool> = const { Cell::new(false) };
     static MESSAGE_BARRE_CREEE: Cell<u32> = const { Cell::new(0) };
     static FIN_DE_SESSION: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
@@ -227,9 +236,17 @@ impl Guetteur {
     /// # Errors
     /// Un autre programme le tient déjà.
     pub fn enregistrer_raccourci(&self) -> Result<()> {
-        let touches = MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT;
         // SAFETY: la fenêtre appartient à ce fil et vit tant que `self`.
-        unsafe { RegisterHotKey(Some(self.hwnd), ID_RACCOURCI, touches, VK_F11.0.into()) }
+        unsafe { RegisterHotKey(Some(self.hwnd), ID_RACCOURCI, TOUCHES, VK_F11.0.into()) }
+    }
+
+    /// Enregistre le raccourci de la démonstration, valable dans tout Windows.
+    ///
+    /// # Errors
+    /// Un autre programme le tient déjà.
+    pub fn enregistrer_suite(&self) -> Result<()> {
+        // SAFETY: la fenêtre appartient à ce fil et vit tant que `self`.
+        unsafe { RegisterHotKey(Some(self.hwnd), ID_SUITE, TOUCHES, VK_F10.0.into()) }
     }
 
     /// Dort jusqu'au prochain événement utile, en laissant passer les messages des fenêtres de ce fil.
@@ -247,6 +264,9 @@ impl Guetteur {
             vider_messages();
             if RACCOURCI_FRAPPE.take() {
                 return Ok(Reveil::Raccourci);
+            }
+            if SUITE_FRAPPEE.take() {
+                return Ok(Reveil::Suite);
             }
             if BARRE_CREEE.take() {
                 return Ok(Reveil::BarreCreee);
@@ -280,8 +300,10 @@ impl Guetteur {
 
 impl Drop for Guetteur {
     fn drop(&mut self) {
-        // SAFETY: la fenêtre appartient à ce fil ; l'appel échoue sans effet si le raccourci n'est pas enregistré.
-        let _ = unsafe { UnregisterHotKey(Some(self.hwnd), ID_RACCOURCI) };
+        for raccourci in [ID_RACCOURCI, ID_SUITE] {
+            // SAFETY: la fenêtre appartient à ce fil ; l'appel échoue sans effet sur un raccourci non enregistré.
+            let _ = unsafe { UnregisterHotKey(Some(self.hwnd), raccourci) };
+        }
         // SAFETY: la fenêtre a été créée par ce fil et n'a pas encore été détruite.
         let _ = unsafe { DestroyWindow(self.hwnd) };
         FIN_DE_SESSION.set(None);
@@ -294,7 +316,12 @@ fn vider_messages() {
     while unsafe { PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
         // `WM_HOTKEY` peut arriver sans fenêtre : il ne passerait pas par la procédure.
         if message.message == WM_HOTKEY {
-            RACCOURCI_FRAPPE.set(true);
+            // `wParam` porte l'identifiant du raccourci ; les négatifs sont ceux de Windows.
+            match message.wParam.0 as i32 {
+                ID_RACCOURCI => RACCOURCI_FRAPPE.set(true),
+                ID_SUITE => SUITE_FRAPPEE.set(true),
+                _ => {}
+            }
             continue;
         }
         // SAFETY: `message` vient d'être rempli par `PeekMessageW`.

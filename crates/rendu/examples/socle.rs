@@ -421,7 +421,7 @@ fn vivre(
                 scene.disposer(atelier)?;
                 scene.vitrer(atelier)?;
             }
-            Reveil::Raccourci | Reveil::BarreCreee => {}
+            Reveil::Raccourci | Reveil::Suite | Reveil::BarreCreee => {}
             Reveil::Delai => return Ok(()),
         }
     }

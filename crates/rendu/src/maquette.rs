@@ -23,18 +23,18 @@ use crate::chiffres;
 use crate::theme::{Couleur, Palette, Tailles, Theme};
 
 /// État d'une application du dock.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Etat {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Etat {
     Fermee,
     Ouverte,
     Active,
 }
 
 /// Application d'exemple : son nom, son identifiant dans le Shell et son état.
-struct Application {
+pub(crate) struct Application {
     nom: &'static str,
     identifiant: &'static str,
-    etat: Etat,
+    pub(crate) etat: Etat,
 }
 
 const fn application(nom: &'static str, identifiant: &'static str, etat: Etat) -> Application {
@@ -46,7 +46,7 @@ const fn application(nom: &'static str, identifiant: &'static str, etat: Etat) -
 }
 
 /// Applications livrées avec Windows 11 ; celle qui manque sur un poste garde un glyphe neutre.
-const APPLICATIONS: [Application; 6] = [
+pub(crate) const APPLICATIONS: [Application; 6] = [
     application("Fichiers", "Microsoft.Windows.Explorer", Etat::Active),
     application("Edge", "MSEdge", Etat::Fermee),
     application(
@@ -140,7 +140,7 @@ pub fn morceaux_dock(theme: &Theme) -> Vec<Morceau> {
     vec![Morceau::new(plateau, theme.formes.rayon)]
 }
 
-fn cadre_icone(tailles: &Tailles, gauche: f32) -> D2D_RECT_F {
+pub(crate) fn cadre_icone(tailles: &Tailles, gauche: f32) -> D2D_RECT_F {
     D2D_RECT_F {
         left: gauche,
         top: tailles.ecart,
@@ -186,11 +186,13 @@ pub struct Maquette<'a> {
     palette: &'a Palette,
     ecriture: &'a IDWriteFactory,
     icones: &'a [Option<ID2D1Bitmap1>],
+    /// Application dont la barre porte le nom.
+    active: Option<&'static str>,
 }
 
 impl<'a> Maquette<'a> {
     /// `icones` suit l'ordre de `identifiants` ; une icône absente laisse place à un glyphe neutre.
-    pub const fn new(
+    pub fn new(
         theme: &'a Theme,
         apparence: &Apparence,
         ecriture: &'a IDWriteFactory,
@@ -201,26 +203,25 @@ impl<'a> Maquette<'a> {
             palette: theme.palette(apparence),
             ecriture,
             icones,
+            active: APPLICATIONS
+                .iter()
+                .find(|application| application.etat == Etat::Active)
+                .map(|application| application.nom),
+        }
+    }
+
+    /// Fait porter à la barre le nom de l'application `rang`.
+    pub(crate) fn au_nom_de(self, rang: usize) -> Self {
+        Self {
+            active: APPLICATIONS.get(rang).map(|application| application.nom),
+            ..self
         }
     }
 
     /// Dessine le contenu du dock, dont le coin haut gauche est à l'origine.
     pub fn dock(&self, contexte: &ID2D1DeviceContext) -> Result<()> {
-        let (formes, tailles) = (&self.theme.formes, &self.theme.tailles);
-        let encre = pinceau(contexte, self.palette.encre, 1.0)?;
-        let accent = pinceau(contexte, self.palette.accent, 1.0)?;
-        let tuile = pinceau(contexte, self.palette.tuile, self.theme.matiere.tuile)?;
-        let filet = pinceau(contexte, self.palette.filet, self.theme.matiere.filet)?;
-        for morceau in morceaux_dock(self.theme) {
-            self.graver(contexte, &morceau)?;
-            self.tracer(contexte, &morceau.cadre, morceau.rayon, &filet);
-        }
-        // Une tuile suit l'arrondi de son plateau ; dans une bulle, elle en prend la forme entière.
-        let rayon = if formes.bulles {
-            formes.rayon
-        } else {
-            (formes.rayon - tailles.ecart).max(0.0)
-        };
+        self.plateau(contexte)?;
+        let tailles = &self.theme.tailles;
         let mut gauche = tailles.ecart;
         for (rang, application) in APPLICATIONS.iter().enumerate() {
             let cadre = cadre_icone(tailles, gauche);
@@ -228,42 +229,89 @@ impl<'a> Maquette<'a> {
             if application.etat == Etat::Active {
                 self.lueur(contexte, &cadre)?;
             }
-            if self.theme.matiere.tuile > 0.0 {
-                let forme = arrondi(cadre, rayon);
-                // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, la forme vit pendant l'appel.
-                unsafe { contexte.FillRoundedRectangle(&raw const forme, &tuile) };
-                self.tracer(contexte, &cadre, rayon, &filet);
-            }
-            let dessin = cadre_dessin(&cadre, tailles.dessin);
-            match self.icones.get(rang).and_then(Option::as_ref) {
-                // SAFETY: l'image appartient à ce contexte, qui dessine ; le cadre vit pendant l'appel.
-                Some(icone) => unsafe {
-                    contexte.DrawBitmap(
-                        icone,
-                        Some(&raw const dessin),
-                        1.0,
-                        D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-                        None,
-                        None,
-                    );
-                },
-                None => glyphe_neutre(contexte, &dessin, &encre),
-            }
-            let (largeur, couleur) = match application.etat {
-                Etat::Fermee => continue,
-                Etat::Ouverte => (tailles.temoin, &encre),
-                Etat::Active => (tailles.temoin_actif, &accent),
-            };
-            // Une bulle garde son témoin dans le verre, près de l'icône : plus bas, le rond se resserre.
-            let hauteur = if formes.bulles {
-                dessin.bottom + tailles.temoin
-            } else {
-                tailles.ecart.mul_add(0.5, cadre.bottom)
-            };
-            let marque = temoin(tailles, &cadre, hauteur, largeur);
-            // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, la marque vit pendant l'appel.
-            unsafe { contexte.FillRoundedRectangle(&raw const marque, couleur) };
+            self.icone(contexte, rang, &cadre)?;
+            self.marque(contexte, application.etat, &cadre)?;
         }
+        Ok(())
+    }
+
+    /// Dessine ce qui reste immobile sous les icônes : la grille et le contour du verre.
+    pub(crate) fn plateau(&self, contexte: &ID2D1DeviceContext) -> Result<()> {
+        let filet = pinceau(contexte, self.palette.filet, self.theme.matiere.filet)?;
+        for morceau in morceaux_dock(self.theme) {
+            self.graver(contexte, &morceau)?;
+            self.tracer(contexte, &morceau.cadre, morceau.rayon, &filet);
+        }
+        Ok(())
+    }
+
+    /// Dessine l'icône de l'application `rang`, et sa tuile si le thème en veut une.
+    pub(crate) fn icone(
+        &self,
+        contexte: &ID2D1DeviceContext,
+        rang: usize,
+        cadre: &D2D_RECT_F,
+    ) -> Result<()> {
+        let (formes, tailles, matiere) =
+            (&self.theme.formes, &self.theme.tailles, &self.theme.matiere);
+        if matiere.tuile > 0.0 {
+            let tuile = pinceau(contexte, self.palette.tuile, matiere.tuile)?;
+            let filet = pinceau(contexte, self.palette.filet, matiere.filet)?;
+            // Une tuile suit l'arrondi de son plateau ; dans une bulle, elle en prend la forme entière.
+            let rayon = if formes.bulles {
+                formes.rayon
+            } else {
+                (formes.rayon - tailles.ecart).max(0.0)
+            };
+            let forme = arrondi(*cadre, rayon);
+            // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, la forme vit pendant l'appel.
+            unsafe { contexte.FillRoundedRectangle(&raw const forme, &tuile) };
+            self.tracer(contexte, cadre, rayon, &filet);
+        }
+        let dessin = cadre_dessin(cadre, tailles.dessin);
+        match self.icones.get(rang).and_then(Option::as_ref) {
+            // SAFETY: l'image appartient au périphérique de ce contexte, qui dessine ; le cadre vit pendant l'appel.
+            Some(icone) => unsafe {
+                contexte.DrawBitmap(
+                    icone,
+                    Some(&raw const dessin),
+                    1.0,
+                    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                    None,
+                    None,
+                );
+            },
+            None => {
+                let encre = pinceau(contexte, self.palette.encre, 1.0)?;
+                glyphe_neutre(contexte, &dessin, &encre);
+            }
+        }
+        Ok(())
+    }
+
+    /// Dessine sous une icône le témoin de son état : rien, un point ou un trait.
+    pub(crate) fn marque(
+        &self,
+        contexte: &ID2D1DeviceContext,
+        etat: Etat,
+        cadre: &D2D_RECT_F,
+    ) -> Result<()> {
+        let tailles = &self.theme.tailles;
+        let (largeur, couleur) = match etat {
+            Etat::Fermee => return Ok(()),
+            Etat::Ouverte => (tailles.temoin, self.palette.encre),
+            Etat::Active => (tailles.temoin_actif, self.palette.accent),
+        };
+        // Une bulle garde son témoin dans le verre, près de l'icône : plus bas, le rond se resserre.
+        let hauteur = if self.theme.formes.bulles {
+            cadre_dessin(cadre, tailles.dessin).bottom + tailles.temoin
+        } else {
+            tailles.ecart.mul_add(0.5, cadre.bottom)
+        };
+        let marque = temoin(tailles, cadre, hauteur, largeur);
+        let pinceau = pinceau(contexte, couleur, 1.0)?;
+        // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, la marque vit pendant l'appel.
+        unsafe { contexte.FillRoundedRectangle(&raw const marque, &pinceau) };
         Ok(())
     }
 
@@ -299,8 +347,8 @@ impl<'a> Maquette<'a> {
             self.mesurer(&format!("{DATE}  {HEURE}"))?
         };
         let mut morceaux = Vec::new();
-        if let Some(active) = APPLICATIONS.iter().find(|a| a.etat == Etat::Active) {
-            let nom = self.mesurer(active.nom)?;
+        if let Some(nom) = self.active {
+            let nom = self.mesurer(nom)?;
             morceaux.push(morceau(0.0, aligner(2.0_f32.mul_add(tailles.marge, nom))));
         }
         let gauche = aligner(2.0_f32.mul_add(-tailles.marge, largeur - heure));
@@ -389,9 +437,9 @@ impl<'a> Maquette<'a> {
             right: largeur - tailles.marge,
             bottom: tailles.barre,
         };
-        if let Some(active) = APPLICATIONS.iter().find(|a| a.etat == Etat::Active) {
+        if let Some(nom) = self.active {
             let format = self.format(DWRITE_TEXT_ALIGNMENT_LEADING)?;
-            ecrire(contexte, active.nom, &format, &cadre, &encre);
+            ecrire(contexte, nom, &format, &cadre, &encre);
         }
         let format = self.format(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
         if tailles.point > 0.0 {
@@ -457,7 +505,7 @@ impl<'a> Maquette<'a> {
     }
 
     /// Pose derrière l'icône active un halo de la couleur d'accent, qui s'éteint avant l'icône voisine.
-    fn lueur(&self, contexte: &ID2D1DeviceContext, cadre: &D2D_RECT_F) -> Result<()> {
+    pub(crate) fn lueur(&self, contexte: &ID2D1DeviceContext, cadre: &D2D_RECT_F) -> Result<()> {
         let opacite = self.theme.matiere.lueur;
         if opacite <= 0.0 {
             return Ok(());
@@ -620,6 +668,8 @@ mod tests {
         bord: 0.0,
         refraction: 0.0,
         grille: 0.0,
+        survol: 40.0,
+        rebond: 0.0,
     };
 
     #[test]

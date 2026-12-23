@@ -26,6 +26,8 @@ grille = 0
 flou = 30
 bord = 0
 refraction = 0
+survol = 56
+rebond = 16
 
 [polices]
 famille = "Segoe UI Variable Text"
@@ -35,6 +37,9 @@ graisse = 400
 [durees]
 survol = 120
 apparition = 240
+lancement = 320
+ouverture = 240
+fermeture = 160
 
 [matiere]
 opacite = 0.86

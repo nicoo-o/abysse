@@ -13,6 +13,7 @@
 pub mod apparence;
 pub mod atelier;
 mod chiffres;
+pub mod demonstration;
 pub mod fenetre;
 pub mod fond;
 pub mod gpu;

@@ -91,6 +91,8 @@ pub struct Tailles {
     pub bord: f32,
     pub refraction: f32,
     pub grille: f32,
+    pub survol: f32,
+    pub rebond: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -106,6 +108,9 @@ pub struct Polices {
 pub struct Durees {
     pub survol: u16,
     pub apparition: u16,
+    pub lancement: u16,
+    pub ouverture: u16,
+    pub fermeture: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -287,10 +292,15 @@ impl Theme {
         borner("tailles.bord", tailles.bord, 0.0..=32.0)?;
         borner("tailles.refraction", tailles.refraction, 0.0..=48.0)?;
         borner("tailles.grille", tailles.grille, 0.0..=16.0)?;
+        borner("tailles.survol", tailles.survol, 16.0..=192.0)?;
+        borner("tailles.rebond", tailles.rebond, 0.0..=64.0)?;
         borner("polices.corps", polices.corps, 8.0..=48.0)?;
         borner("polices.graisse", polices.graisse, 100..=900)?;
         borner("durees.survol", durees.survol, 0..=1000)?;
         borner("durees.apparition", durees.apparition, 0..=1000)?;
+        borner("durees.lancement", durees.lancement, 0..=1000)?;
+        borner("durees.ouverture", durees.ouverture, 0..=1000)?;
+        borner("durees.fermeture", durees.fermeture, 0..=1000)?;
         borner("matiere.opacite", matiere.opacite, 0.0..=1.0)?;
         borner("matiere.tuile", matiere.tuile, 0.0..=1.0)?;
         borner("matiere.filet", matiere.filet, 0.0..=1.0)?;
@@ -510,7 +520,7 @@ pub(crate) mod tests {
         let dossier = Dossier::nouveau("incomplet");
         verifier_repli(&dossier, "", "formes");
         let cles = cles();
-        assert_eq!(cles.len(), 50);
+        assert_eq!(cles.len(), 55);
         for (section, cle) in cles {
             verifier_repli(&dossier, modifier(section, cle, ""), cle);
             let vide = modifier(section, cle, &format!("{cle} = []"));
@@ -543,6 +553,8 @@ pub(crate) mod tests {
             ("tailles", "dessin", ["15.9", "128.1"]),
             ("tailles", "detachement", ["-0.1", "24.1"]),
             ("tailles", "point", ["-0.1", "4.1"]),
+            ("tailles", "survol", ["15.9", "192.1"]),
+            ("tailles", "rebond", ["-0.1", "64.1"]),
             ("tailles", "ombre", ["-0.1", "32.1"]),
             ("tailles", "chute", ["-0.1", "32.1"]),
             ("tailles", "flou", ["-0.1", "60.1"]),
@@ -572,6 +584,9 @@ pub(crate) mod tests {
             ("polices", "famille", r#""a\u0000b""#, "polices.famille"),
             ("durees", "survol", "1001", "durees.survol"),
             ("durees", "apparition", "1001", "durees.apparition"),
+            ("durees", "lancement", "1001", "durees.lancement"),
+            ("durees", "ouverture", "1001", "durees.ouverture"),
+            ("durees", "fermeture", "1001", "durees.fermeture"),
             // Hors du type lui-même.
             ("durees", "survol", "-1", "refusé vers la ligne"),
             ("durees", "survol", "70000", "refusé vers la ligne"),

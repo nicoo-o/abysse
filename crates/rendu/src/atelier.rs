@@ -126,7 +126,7 @@ impl Atelier {
             let delai = u32::try_from(reste.as_millis()).unwrap_or(u32::MAX);
             match guetteur.attendre(&[fini.as_handle()], Some(delai))? {
                 Reveil::Objet(_) | Reveil::Delai => break,
-                Reveil::Raccourci | Reveil::BarreCreee => {}
+                Reveil::Raccourci | Reveil::Suite | Reveil::BarreCreee => {}
             }
         }
         // Échoue si l'arrêt a échoué ou n'est pas fini.

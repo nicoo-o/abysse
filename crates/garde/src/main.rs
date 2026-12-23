@@ -130,7 +130,8 @@ fn veiller(
                 filet.rendre(SansEtat::Montrer);
             }
             Reveil::BarreCreee => echecs = 0,
-            Reveil::Delai => {}
+            // Le garde n'enregistre pas le raccourci de la démonstration.
+            Reveil::Suite | Reveil::Delai => {}
         }
     }
 }

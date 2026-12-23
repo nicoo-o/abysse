@@ -246,8 +246,26 @@ tous réussis : normal, `clair`, `sombre uni`, `contraste`, `economie`, `echelle
 - Non vérifié : une vraie perte de carte (`dxcap -forcetdr` touche tout le poste), un vrai changement d'échelle ou
   d'écran, un vrai passage en contraste élevé, transparence coupée ou économie d'énergie.
 
+## 2026-12-23 : démonstration des mouvements, build 26300
+
+`abysse --demonstration` en release, à 150 %, zone de travail de 2560 × 1600, mouvements joués par Ctrl+Alt+Maj+F10.
+
+| Mesure | Résultat |
+|---|---|
+| Processeur sur 4 s au repos, après la disparition | 0 ms |
+| Mémoire | 75 Mo |
+| Fenêtre au premier plan | inchangée |
+| Fenêtres après la disparition, puis après l'apparition | cachées, puis visibles |
+| Apparition demandée avant la fin de la disparition | fenêtres visibles |
+| Fermeture par `--quitter`, par Ctrl+Alt+Maj+F11 | code 0 en 34 ms, 95 ms |
+| Fermeture seule | code 0 après 60,2 s |
+
+- Lancement : l'icône monte de 24 pixels vers 110 ms et revient vers 331 ms. Fin du survol : l'essentiel du trajet est
+  fait en 80 ms sur 120, la courbe part vite. Relevés faits sur des captures répétées.
+
 ## Reste à mesurer, sans bloquer la suite
 
+- le survol du dock de démonstration à la souris, et l'avis de l'auteur sur les durées ;
 - un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;
 - l'espace réservé par un Abysse figé : à la phase 3, qui réserve le premier espace ;
 - le délai de 2,4 s ci-dessus : à réduire quand le dock et la barre d'Abysse seront là.

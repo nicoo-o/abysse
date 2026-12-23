@@ -27,6 +27,8 @@ point = 3           # pas des chiffres en points, 0 à 4 : 0, heure écrite dans
 ombre = 16          # écart type du flou de l'ombre des surfaces, 0 à 32
 chute = 8           # de combien l'ombre descend sous sa surface, 0 à 32
 grille = 6          # pas des points gravés dans le verre, 0 à 16 : 0, verre lisse
+survol = 56         # côté de la même case sous la souris, 16 à 192 : la valeur de `icone`, aucun grossissement
+rebond = 16         # hauteur du saut d'une application qu'on lance, 0 à 64
 # Les trois mesures suivantes valent dans les images et avec le vrai verre, éteint par défaut. Sans lui, Windows impose
 # son flou, d'un écart type d'environ 20, et refuse de déformer le fond (`docs/mesures.md`).
 flou = 7            # écart type du flou derrière les surfaces, 0 à 60
@@ -39,8 +41,11 @@ corps = 14          # 8 à 48
 graisse = 600       # 100 à 900
 
 [durees]
-survol = 120        # 0 à 1000
-apparition = 240    # 0 à 1000
+survol = 120        # grossissement et retour d'une icône, en ms, 0 à 1000 comme les suivantes
+apparition = 240    # entrée et sortie du dock et de la barre
+lancement = 320     # le saut entier, montée et retour
+ouverture = 240     # le témoin quand une fenêtre s'ouvre
+fermeture = 160     # le témoin quand elle se ferme
 
 [matiere]
 opacite = 0.32      # de la teinte posée sur le flou, 0 à 1
