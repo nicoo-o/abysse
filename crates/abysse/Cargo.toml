@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+barre-factice = ["abysse-systeme/barre-factice"]
+
 [dependencies]
 abysse-systeme.workspace = true
 
