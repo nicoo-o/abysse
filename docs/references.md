@@ -23,6 +23,23 @@ Lus le 22 et le 23 décembre 2026.
   `apps/dock/src/scene.rs`, `CHANGELOG.md` l. 2371).
 - **glass-dock** : loupe, verre liquide, centre de contrôle, menu d'applications, premier lancement.
 
+## Glass Dock, mesuré à l'écran le 23 décembre
+
+Application lancée par l'auteur, qui a fait les gestes ; mesures sur l'enregistrement de l'écran (échelle 150 %). H est
+la hauteur du dock : 90 pixels, soit 60 à l'échelle 100 %. On garde les idées et les rythmes, rien d'autre.
+
+- **Vague de verre** : sous la souris, le bord haut se soulève en cloche douce, d'environ H/3 de haut et 2,9 H de large.
+  Montée et retombée en 130 ms environ, sans dépassement. Bas, largeur et îlot voisin immobiles.
+- **Loupe** : icône visée grossie de 1,2 à 1,4 fois, une voisine de chaque côté de 1,1 à 1,2, posées sur leur bas.
+- **Goutte** (calendrier, centre de contrôle) : le bord gonfle, devient une colonne aux pieds évasés, s'élargit, puis le
+  pont se rompt et le panneau flotte à 0,2 ou 0,3 H. Le contenu apparaît vers la moitié. Ouverture en 250 à 350 ms,
+  fermeture en 230 ms environ par le chemin inverse.
+- **Entrée** : le dock monte d'un bloc et ralentit, environ 250 ms visibles ; sortie accélérée, 250 à 280 ms. La cascade
+  d'icônes annoncée par leur README n'a pas été vue : celle d'Abysse est à nous.
+- **Style** : panneaux presque opaques, rayons imbriqués, une seule gouttière, couleur réservée à l'état. Points faibles :
+  application active non signalée, contrastes faibles.
+- Non vu : leur menu du clic droit.
+
 ## Pièges retenus
 
 Lus dans leur code et leur documentation, pas encore reproduits ici.

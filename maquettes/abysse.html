@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette Abysse</title>
+<!--
+  Maquette interactive du style d'Abysse. Fichier autonome : aucun réseau, rien n'est modifié dans Windows.
+  Les formules du verre viennent de crates/rendu/src/verre.rs, la géométrie de maquette.rs, les mouvements de
+  demonstration.rs, les valeurs et leurs bornes de crates/rendu/themes/*.toml et theme.rs.
+  Les fonds et les icônes sont dessinés pour la maquette. Vague de verre et menus en goutte : idée et rythmes observés dans
+  Glass Dock (docs/references.md), formes et code écrits ici.
+-->
+<style>
+:root { --fond:#f4f5f6; --carte:#fff; --texte:#14171b; --doux:#5a626c; --ligne:#d9dde2; --accent:#d71921; color-scheme:light }
+:root[data-theme=dark] { --fond:#141619; --carte:#1d2024; --texte:#f0f2f4; --doux:#a3abb5; --ligne:#33383f; --accent:#ff4b45; color-scheme:dark }
+* { box-sizing:border-box; min-width:0 }
+html, body { height:100% }
+body { margin:0; display:grid; grid-template-columns:minmax(0,1fr) 344px; background:var(--fond); color:var(--texte);
+  font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; overflow:hidden }
+body.seul { grid-template-columns:minmax(0,1fr) }
+body.seul aside { display:none }
+[hidden] { display:none !important }
+
+.scene { position:relative; overflow:hidden; background:#0b2038; touch-action:none; user-select:none }
+.vue { position:absolute; inset:0; transition:transform .25s cubic-bezier(0,0,0,1) }
+.vue > canvas { position:absolute; inset:0; width:100%; height:100%; display:block }
+.dip { position:absolute; left:0; top:0; transform-origin:0 0; pointer-events:none }
+.surface { position:absolute; left:0; top:0 }
+.ilot { position:absolute; top:0; height:100% }
+.ilot span { position:absolute; top:0; white-space:nowrap }
+.ilot canvas { position:absolute }
+#dock { pointer-events:auto }
+.app { position:absolute; top:0; height:100%; padding:0; border:0; background:none; pointer-events:auto; cursor:default; outline:none;
+  -webkit-tap-highlight-color:transparent }
+.app .corps { position:absolute; top:0; height:100% }
+.app svg { position:absolute; display:block }
+.app .cadre { position:absolute; border-radius:14px }
+.app:focus-visible .cadre { box-shadow:0 0 0 2px var(--accent) }
+.app i, #marque { position:absolute; border-radius:99px }
+#etiquette { position:absolute; left:0; top:0; height:28px; overflow:hidden; border-radius:14px; text-align:center; white-space:nowrap;
+  font:600 13px/26px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; border:1px solid transparent }
+#legende { position:absolute; left:50%; top:22%; transform:translateX(-50%); z-index:2; padding:9px 14px; border-radius:8px; background:var(--carte);
+  color:var(--texte); text-align:center; pointer-events:none; max-width:calc(100% - 32px) }
+.goutte { position:absolute; pointer-events:auto; cursor:grab; outline:none }
+.goutte:focus-visible { box-shadow:0 0 0 2px var(--accent) }
+#boutonHeure { position:absolute; inset:0; width:100%; padding:0; border:0; border-radius:99px; background:none; pointer-events:auto; outline:none }
+#boutonHeure:hover { background:rgb(255 255 255 / .16) }
+#boutonHeure:focus-visible { box-shadow:0 0 0 2px var(--accent) }
+#menu { position:absolute; left:0; top:0; padding:8px; pointer-events:auto; font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif }
+#menu b { display:block; padding:6px 12px 8px; font-weight:600 }
+#menu button { display:block; width:100%; min-width:190px; padding:7px 12px; border:0; border-radius:12px; background:none; color:inherit; font:inherit; text-align:left; outline:none }
+#menu button:hover, #menu button:focus-visible { background:color-mix(in srgb, currentColor 14%, transparent) }
+#menu button:focus-visible { box-shadow:inset 0 0 0 2px var(--accent) }
+#menu .mois { display:grid; grid-template-columns:repeat(7,32px); text-align:center; font-variant-numeric:tabular-nums; outline:none }
+#menu .mois span { line-height:30px }
+#menu .mois .auj { border-radius:99px; background:var(--jour); color:#fff; font-weight:600 }
+.montrer { position:absolute; left:50%; top:12px; transform:translateX(-50%); z-index:2 }
+.alerte { position:absolute; inset:auto 16px 45%; padding:14px 16px; background:var(--carte); border-radius:8px }
+
+aside { background:var(--carte); border-left:1px solid var(--ligne); overflow-y:auto; padding:18px 18px 28px }
+h1 { font-size:20px; line-height:1.2; margin:0 0 4px }
+p { margin:0 0 12px; color:var(--doux) }
+fieldset { border:0; padding:0; margin:0 0 16px }
+legend, summary { font-weight:600; padding:0; margin-bottom:8px }
+details { border-top:1px solid var(--ligne); padding:12px 0 }
+summary { cursor:pointer; margin:0; min-height:24px }
+details[open] summary { margin-bottom:10px }
+.choix { display:flex; flex-wrap:wrap; gap:6px }
+button.b, .choix label { font:inherit; color:inherit; background:var(--fond); border:1px solid var(--ligne); border-radius:7px;
+  padding:7px 11px; cursor:pointer; min-height:34px; display:inline-flex; align-items:center }
+button.b:hover, .choix label:hover { border-color:var(--doux) }
+.choix input { position:absolute; opacity:0; pointer-events:none }
+.choix label:has(:checked), button.b[aria-pressed=true] { background:var(--texte); color:var(--carte); border-color:var(--texte) }
+.choix label:has(:focus-visible), button.b:focus-visible, summary:focus-visible, textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.r { display:grid; grid-template-columns:1fr auto; column-gap:10px; margin-bottom:10px }
+.r output { font-variant-numeric:tabular-nums; color:var(--doux) }
+.r.change output { color:var(--accent); font-weight:600 }
+.r input[type=range] { grid-column:1/-1; width:100%; margin:4px 0 0; height:22px; accent-color:var(--texte) }
+.r small { grid-column:1/-1; color:var(--doux); font-size:13px }
+.case { display:flex; gap:8px; align-items:center; margin-bottom:10px; min-height:24px }
+.case input { width:18px; height:18px; margin:0; accent-color:var(--texte) }
+.case input[type=color] { width:38px; height:26px; padding:0; border:1px solid var(--ligne); background:none }
+textarea { width:100%; height:130px; font:13px/1.45 Consolas,monospace; color:inherit; background:var(--fond); border:1px solid var(--ligne);
+  border-radius:7px; padding:8px; resize:vertical }
+@media (max-width:760px) {
+  body { grid-template-columns:minmax(0,1fr); grid-template-rows:56% 44% }
+  body.seul { grid-template-rows:100% }
+  aside { border-left:0; border-top:1px solid var(--ligne) }
+}
+@media (prefers-reduced-motion:reduce) { .vue { transition:none } }
+</style>
+</head>
+<body>
+<main class="scene" id="scene">
+  <div class="vue" id="vue">
+    <canvas id="verre"></canvas>
+    <div class="dip" id="dip">
+      <div class="surface" id="barre">
+        <div class="ilot" id="gauche"><span></span></div>
+        <div class="ilot" id="droite"><span></span><canvas id="heure"></canvas><button id="boutonHeure" type="button" aria-label="Heure et date, ouvrir le calendrier" aria-haspopup="dialog" aria-expanded="false"></button></div>
+      </div>
+      <div class="surface" id="dock" role="toolbar" aria-label="Dock"><i id="marque"></i></div>
+      <div id="etiquette" aria-hidden="true"></div>
+      <div id="menu" hidden></div>
+      <div class="goutte" id="goutte" tabindex="0" role="img" aria-label="Goutte d'essai, flèches pour la déplacer" hidden></div>
+    </div>
+  </div>
+  <div id="legende" role="status" hidden></div>
+  <button class="b montrer" id="montrer" hidden>Afficher les réglages</button>
+  <div class="alerte" id="alerte" hidden>Ce navigateur ne donne pas accès à WebGL 2 : le verre ne peut pas être dessiné. Ouvrir ce fichier dans Edge ou Chrome.</div>
+</main>
+<aside id="panneau">
+  <h1>Maquette Abysse</h1>
+  <p>Survoler et cliquer le dock. Clic droit sur une icône : son menu. Clic sur l'heure : le calendrier.</p>
+  <fieldset><legend>Mouvements</legend>
+    <div class="choix" id="allures"></div>
+    <p id="motAllure" style="margin:8px 0 10px"></p>
+    <div class="r"><label for="raideur">De rigide à souple</label><output for="raideur" id="raideurMot"></output><input type="range" id="raideur" min="0" max="1" step=".05">
+      <small>Règle d'un coup durées, élan, vague et cascade. Le détail est dans « Régler les mouvements ».</small></div>
+    <div class="choix" id="scenes" style="margin-bottom:10px"></div>
+    <label class="case"><input type="checkbox" id="lent"> Ralentir cinq fois</label>
+    <label class="case" id="caseForcer" hidden><input type="checkbox" id="forcer"> Jouer même si Windows coupe les animations</label>
+  </fieldset>
+  <fieldset><legend>Style</legend><div class="choix" id="styles"></div></fieldset>
+  <fieldset><legend>Apparence</legend><div class="choix" id="modes"></div></fieldset>
+  <fieldset><legend>Fond d'écran</legend><div class="choix" id="fonds"></div>
+    <input type="file" id="fichier" accept="image/*" hidden></fieldset>
+  <fieldset><legend>Pour juger le verre</legend>
+    <label class="case"><input type="checkbox" id="avecFenetre"> Fenêtres d'essai, à glisser sous le dock</label>
+    <label class="case"><input type="checkbox" id="avecGoutte"> Goutte d'essai à promener</label>
+    <div class="choix" id="loupes"></div></fieldset>
+  <fieldset><legend>Matière</legend><div class="choix" id="matieres"></div>
+    <p id="motMatiere" style="margin:8px 0 0"></p></fieldset>
+  <fieldset><legend>Caractère du verre</legend><div class="choix" id="caracteres"></div></fieldset>
+  <div id="groupes"></div>
+  <details open><summary>Garder ces valeurs</summary>
+    <div class="choix" style="margin-bottom:10px">
+      <button class="b" id="avant" aria-pressed="false">Voir le départ</button>
+      <button class="b" id="copier">Copier les valeurs</button>
+      <button class="b" id="raz">Tout remettre</button>
+      <button class="b" id="masquer">Masquer le panneau</button>
+    </div>
+    <label for="toml">Valeurs changées, à coller dans la conversation</label>
+    <textarea id="toml" readonly spellcheck="false"></textarea>
+  </details>
+</aside>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const borner = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---------------------------------------------------------------- Thèmes : copie de crates/rendu/themes/*.toml
+const BASE = {
+  formes: { rayon:64, contour:1, ilots:true, plein:.8, grain:.3 },
+  tailles: { barre:36, icone:48, marge:16, ecart:14, temoin:5, temoin_actif:18, dessin:36, detachement:8, point:3, ombre:16,
+    chute:8, grille:6, survol:56, rebond:16, flou:7, bord:26, refraction:44 },
+  durees: { survol:120, apparition:240, lancement:320, ouverture:240, fermeture:160 },
+  // Absent du thème d'Abysse : propositions de la maquette. Ces valeurs de départ redonnent les mouvements déjà validés.
+  mouvement: { vague:0, bosse:0, souplesse:0, sauts:1, cascade:0, pression:0, goutte:false, elargit:false, etiquette:false, glisse:false },
+  matiere: { opacite:.32, filet:.25, ombre:.3, monochrome:1, grille:.12, reflet:.95, dispersion:.1, saturation:.25 },
+  clair: { teinte:'#ffffff', encre:'#0b0d10', accent:'#d71921', tuile:'#ffffff', filet:'#ffffff', ombre:'#000000' },
+  sombre: { teinte:'#0c0e12', encre:'#ffffff', accent:'#ff4b45', tuile:'#24272c', filet:'#ffffff', ombre:'#000000' },
+};
+const STYLES = {
+  'Équilibré': {},
+  'Trame': { tailles:{ temoin_actif:20, dessin:34 }, matiere:{ opacite:.48, grille:.18, dispersion:.06, saturation:.1 } },
+  'Couleur': { tailles:{ temoin_actif:16, dessin:42 }, matiere:{ opacite:.25, monochrome:0, grille:.1, dispersion:.12, saturation:.35 } },
+  'Goutte': { tailles:{ temoin_actif:16, dessin:46, grille:0 }, matiere:{ opacite:.22, monochrome:0, grille:0, dispersion:.12, saturation:.35 } },
+  'Matrice': { formes:{ rayon:26, ilots:false },
+    tailles:{ marge:18, ecart:12, temoin_actif:20, dessin:34, detachement:10, ombre:14, chute:7, flou:8, bord:20, refraction:36 },
+    matiere:{ opacite:.45, filet:.3, ombre:.28, reflet:.85, dispersion:.08, saturation:.15 },
+    clair:{ encre:'#0a0a0a' }, sombre:{ teinte:'#0a0a0a', tuile:'#1e1e1e' } },
+};
+// Propositions de la maquette, absentes d'Abysse : elles ne changent que le verre.
+const CARACTERES = {
+  'Comme prévu': null,
+  'Plus liquide': { tailles:{ flou:2, bord:32, refraction:48 }, matiere:{ dispersion:.25, saturation:.35, reflet:1, opacite:.14 } },
+  'Plus givré': { tailles:{ flou:18, bord:20, refraction:24 }, matiere:{ dispersion:.04, saturation:.3, reflet:.8, opacite:.4 } },
+  'Plus discret': { tailles:{ flou:10, bord:14, refraction:14 }, matiere:{ dispersion:0, saturation:.15, reflet:.5, opacite:.5 } },
+};
+// Mouvements prêts à l'emploi. « Validé » est ce qui a été retenu en phase 2 ; les autres sont des propositions.
+const ALLURES = {
+  'Validé': { mot:'Les durées retenues en phase 2 : seule l\'icône visée grossit, un saut au lancement.' },
+  'Souple': { mot:'Le départ choisi. Le verre se soulève sous la souris, les menus sortent en goutte, les icônes entrent en cascade.',
+    durees:{ survol:130, apparition:420, lancement:420, ouverture:320, fermeture:220 }, tailles:{ survol:64, rebond:20 },
+    mouvement:{ vague:1.8, bosse:25, souplesse:.3, sauts:2, cascade:35, pression:.1, goutte:true, etiquette:true, glisse:true } },
+  'Vif': { mot:'Proposition. Mêmes gestes, courts et sans élan.',
+    durees:{ survol:80, apparition:160, lancement:200, ouverture:180, fermeture:120 }, tailles:{ survol:58, rebond:10 },
+    mouvement:{ vague:1.5, bosse:14, souplesse:0, sauts:1, cascade:0, pression:.08, goutte:true, etiquette:true, glisse:true } },
+  'Liquide': { mot:'Proposition poussée exprès : haute vague, élan marqué, gestes lents.',
+    durees:{ survol:200, apparition:560, lancement:480, ouverture:460, fermeture:300 }, tailles:{ survol:78, rebond:28 },
+    mouvement:{ vague:2.6, bosse:38, souplesse:.7, sauts:3, cascade:60, pression:.18, goutte:true, etiquette:true, glisse:true } },
+};
+const CLES_ALLURE = [...['survol','apparition','lancement','ouverture','fermeture'].map(n => ['durees', n]), ['tailles','survol'], ['tailles','rebond'],
+  ...Object.keys(BASE.mouvement).map(n => ['mouvement', n])];
+// section, clé, minimum, maximum, pas, nom, explication. Les bornes sont celles de theme.rs.
+const GROUPES = [
+  ['Verre', true, [
+    ['tailles','flou',0,60,.5,'Flou','Bas : on voit à travers. Haut : givré.'],
+    ['tailles','refraction',0,48,1,'Déformation au bord','Force avec laquelle le bord tord le fond.'],
+    ['tailles','bord',0,32,1,'Largeur du bord courbé'],
+    ['matiere','dispersion',0,1,.01,'Franges de couleur','Décalage du rouge et du bleu au bord.'],
+    ['matiere','saturation',0,1,.01,'Couleurs ravivées'],
+    ['matiere','reflet',0,1,.01,'Reflet du contour'],
+    ['matiere','opacite',0,1,.01,'Teinte posée sur le verre','Haut : plus lisible, moins transparent.'],
+  ]],
+  ['Contour et ombre', false, [
+    ['matiere','filet',0,1,.01,'Filet'], ['formes','contour',0,4,.5,'Épaisseur du contour'],
+    ['matiere','ombre',0,1,.01,'Force de l\'ombre'], ['tailles','ombre',0,32,1,'Étendue de l\'ombre'], ['tailles','chute',0,32,1,'Chute de l\'ombre'],
+  ]],
+  ['Trame de points', false, [
+    ['matiere','grille',0,1,.01,'Visibilité de la grille'], ['tailles','grille',0,16,1,'Pas de la grille'], ['formes','grain',0,1,.05,'Taille des grains'],
+    ['tailles','point',0,4,.5,'Pas des points de l\'heure'], ['formes','plein',0,1,.05,'Remplissage de l\'heure'],
+  ]],
+  ['Formes et tailles', false, [
+    ['formes','rayon',0,64,1,'Arrondi'], ['formes','ilots','case',0,0,'Barre en deux îlots'], ['tailles','barre',24,96,1,'Hauteur de la barre'],
+    ['tailles','icone',16,128,1,'Place d\'une icône'], ['tailles','ecart',0,48,1,'Écart entre les icônes'],
+    ['tailles','marge',0,48,1,'Marge dans la barre'], ['tailles','detachement',0,24,1,'Distance de la barre au bord'],
+  ]],
+  ['Icônes et témoins', false, [
+    ['matiere','monochrome',0,1,.05,'Icônes ramenées à l\'encre','0 : couleurs d\'origine. 1 : une seule teinte.'],
+    ['tailles','dessin',16,128,1,'Taille du dessin'],
+    ['tailles','temoin',0,16,1,'Témoin ouvert'], ['tailles','temoin_actif',0,32,1,'Largeur du témoin actif'],
+  ]],
+  ['Régler les mouvements', false, [
+    ['tailles','survol',16,192,1,'Taille au survol'], ['mouvement','bosse',0,48,1,'Hauteur de la vague de verre','Le bord du dock se soulève sous la souris. 0 : il reste droit.'],
+    ['mouvement','vague',0,4,.1,'Largeur de la loupe','0 : seule l\'icône visée grossit. Plus haut : ses voisines suivent.'],
+    ['mouvement','souplesse',0,1,.05,'Élan','0 : arrêt net. Haut : dépasse puis revient.'],
+    ['mouvement','goutte','case',0,0,'Menus qui sortent en goutte'], ['mouvement','elargit','case',0,0,'Dock qui s\'élargit au survol'],
+    ['mouvement','sauts',1,4,1,'Sauts au lancement'], ['tailles','rebond',0,64,1,'Hauteur du saut'],
+    ['mouvement','pression',0,.4,.02,'Enfoncement au clic'], ['mouvement','cascade',0,120,5,'Icônes l\'une après l\'autre (ms)'],
+    ['mouvement','etiquette','case',0,0,'Nom au-dessus de l\'icône'], ['mouvement','glisse','case',0,0,'Témoin et nom qui glissent'],
+    ['durees','survol',0,1000,10,'Survol (ms)'], ['durees','lancement',0,1000,10,'Saut au lancement (ms)'],
+    ['durees','ouverture',0,1000,10,'Ouverture (ms)'], ['durees','fermeture',0,1000,10,'Fermeture (ms)'], ['durees','apparition',0,1000,10,'Apparition (ms)'],
+  ]],
+  ['Couleurs', false, [
+    ['mode','teinte','couleur',0,0,'Teinte du verre'], ['mode','encre','couleur',0,0,'Encre'], ['mode','accent','couleur',0,0,'Accent'],
+  ]],
+];
+
+const fusion = (...couches) => {
+  const t = structuredClone(BASE);
+  for (const c of couches) for (const s in c || {}) Object.assign(t[s], c[s]);
+  return t;
+};
+const etat = { style:'Équilibré', sombre:matchMedia('(prefers-color-scheme:dark)').matches, fond:'Vagues', matiere:'Vrai verre', loupe:'Non',
+  retouches:{}, avant:false, lent:false, forcer:false, fenetres:true, positions:{}, goutte:false, posGoutte:[.5,.32], v3:false };
+const CLE = 'abysse-maquette';
+try { Object.assign(etat, JSON.parse(localStorage.getItem(CLE) || '{}'), { avant:false }); } catch { /* stockage refusé */ }
+if (!STYLES[etat.style]) etat.style = 'Équilibré';
+if (etat.fond === 'Mon image') etat.fond = 'Vagues';
+const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé */ } };
+const depart = () => fusion(STYLES[etat.style]);
+// Les réglages de mouvement restent quand le style change : seule l'apparence repart de zéro.
+const mouvements = r => { const o = {}; for (const [s, n] of CLES_ALLURE) if (r[s] && n in r[s]) (o[s] ||= {})[n] = r[s][n]; return o; };
+const theme = () => { const t = fusion(STYLES[etat.style], ...(etat.avant ? [CARACTERES[DEPART], mouvements(etat.retouches)] : [etat.retouches])), vrai = etat.matiere === 'Vrai verre' || etat.avant;
+  return Object.assign(t, { mode:{ ...t[section('mode')] }, vrai:+vrai, flou:vrai ? t.tailles.flou : 20 }); };
+const section = s => s === 'mode' ? (etat.sombre ? 'sombre' : 'clair') : s;
+function regler(s, n, v) { s = section(s); const r = etat.retouches; if (depart()[s][n] === v) { if (r[s]) delete r[s][n]; } else (r[s] ||= {})[n] = v; }
+const prendreAllure = nom => { const c = ALLURES[nom], d = depart(); for (const [s, n] of CLES_ALLURE) regler(s, n, c[s]?.[n] ?? d[s][n]); };
+const prendreCaractere = nom => { const c = CARACTERES[nom] || {}, d = depart(); for (const [s, n] of GROUPES[0][2]) regler(s, n, c[s]?.[n] ?? d[s][n]); };
+// Le départ choisi par l'auteur : mouvements souples, verre plus liquide, vrai verre allumé.
+const DEPART = 'Plus liquide';
+function prendreDepart() { Object.assign(etat, { retouches:{}, avant:false, matiere:'Vrai verre', v3:true }); delete etat.v2; prendreAllure('Souple'); prendreCaractere(DEPART); }
+if (!etat.v3) prendreDepart();
+let C = theme(), T = C; // C : thème choisi. T : thème dessiné, entre l'ancien et le nouveau pendant une transition.
+
+// ---------------------------------------------------------------- Icônes, dessinées pour la maquette
+const roue = () => {
+  let d = '';
+  for (let i = 0; i < 8; i++) for (const [a, r] of [[-.29,11],[-.17,14.5],[.17,14.5],[.29,11]]) {
+    const t = i * Math.PI / 4 + a; d += `${d ? 'L' : 'M'}${(16 + r * Math.sin(t)).toFixed(2)} ${(16 - r * Math.cos(t)).toFixed(2)}`;
+  }
+  return d + 'Z';
+};
+// Chaque pièce : chemin, couleur d'origine, part d'encre une fois l'icône ramenée à une seule teinte.
+const rond = (x, y, r) => `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z`;
+const boite = (x, y, l, h, r) => `M${x+r} ${y}h${l-2*r}a${r} ${r} 0 0 1 ${r} ${r}v${h-2*r}a${r} ${r} 0 0 1 ${-r} ${r}h${2*r-l}a${r} ${r} 0 0 1 ${-r} ${-r}v${2*r-h}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
+const APPS = [
+  { nom:'Fichiers', etat:'active', trace:[['M2 7a2 2 0 0 1 2-2h7l3 3h14a2 2 0 0 1 2 2v6H2Z','#d9952b',.66],[boite(2,10,28,18,2),'#ffcf4a',1],['M9 28v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4Z','#2f7fd6',.3]] },
+  { nom:'Navigateur', etat:'fermee', trace:[[rond(16,16,14),'#1c86d8',1],['M3 20C8 11 19 10 21 16c1 4-4 5-6 4c2 6 10 6 14 1C26 28 20 30 16 30C9 30 4 26 3 20Z','#35c9a5',.62],[rond(17.4,16.4,3.6),'#0c3f7a',.1]] },
+  { nom:'Terminal', etat:'ouverte', trace:[[boite(1,4,30,24,3),'#2b3038',1],['M1 9V7a3 3 0 0 1 3-3h24a3 3 0 0 1 3 3v2Z','#8b95a3',.55],['M6 13.4l1.8-1.8l6 6l-6 6L6 21.8l4.2-4.2Z','#ffffff',0],[boite(15,21.4,9,2.4,.6),'#ffffff',0]] },
+  { nom:'Calculatrice', etat:'fermee', trace:[[boite(5,2,22,28,3),'#5b6675',.75],[boite(8,5,16,6,1),'#cfe6ff',1],
+    ...[0,1,2,3,4,5,6,7].map(i => [boite(8+(i%3)*5.7, 14+Math.floor(i/3)*4.7, 4.4, 3.5, .7),'#ffffff',1]),[boite(19.4,23.4,4.4,3.5,.7),'#2f9bff',.1]] },
+  { nom:'Lecteur multimédia', etat:'ouverte', trace:[[rond(16,16,14),'#f06a35',.7],[rond(16,16,11.5),'#fff3ea',1],['M12.5 9.5L23 16L12.5 22.5Z','#c9401a',0]] },
+  { nom:'Paramètres', etat:'fermee', trace:[[roue(),'#7c8896',.85],[rond(16,16,7.6),'#c9d2dc',.35],[rond(16,16,5),'#2f7fd6',1]] },
+];
+const rvb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16) / 255);
+const melange = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const css = (c, a = 1) => `rgb(${c.map(v => Math.round(v * 255)).join(' ')} / ${a})`;
+
+// ---------------------------------------------------------------- Heure en points, grilles de chiffres.rs
+const CHIFFRES = {
+  0:' ### |#   #|#   #|#   #|#   #|#   #| ### ', 1:'  #  | ##  |  #  |  #  |  #  |  #  | ### ', 2:' ### |#   #|    #|  ## | #   |#    |#####',
+  3:' ### |#   #|    #|  ## |    #|#   #| ### ', 4:'   # |  ## | # # |#  # |#####|   # |   # ', 5:'#####|#    |#### |    #|    #|#   #| ### ',
+  6:' ### |#    |#    |#### |#   #|#   #| ### ', 7:'#####|    #|   # |   # |  #  |  #  |  #  ', 8:' ### |#   #|#   #| ### |#   #|#   #| ### ',
+  9:' ### |#   #|#   #| ####|    #|    #| ### ', ':':' | |#| |#| | ',
+};
+const maintenant = () => {
+  const d = new Date(), f = o => new Intl.DateTimeFormat('fr-FR', o).format(d);
+  return { date:f({ weekday:'short', day:'numeric', month:'short' }), heure:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` };
+};
+
+// ---------------------------------------------------------------- Fonds
+const fondToile = document.createElement('canvas'), fc = fondToile.getContext('2d');
+let image = null;
+const PHRASES = ['La barre se détache du bord et laisse voir le fond tout autour.','Le bord du verre plie les lignes qui passent dessous.',
+  'Une page blanche est le cas le plus dur pour la lisibilité.','Les lettres doivent se deviner sans gêner les icônes.','Plus le flou monte, plus le verre devient givré.'];
+const FONDS = {
+  'Vagues'(c, l, h) {
+    const g = c.createLinearGradient(0, 0, l, h); g.addColorStop(0, '#a9c9de'); g.addColorStop(.55, '#6fa3c8'); g.addColorStop(1, '#23507e');
+    c.fillStyle = g; c.fillRect(0, 0, l, h);
+    const n = 13, m = Math.max(l, h);
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1), y = h * (.24 + .74 * t), a = h * (.3 - .16 * t), p = new Path2D();
+      p.moveTo(-10, y + a * .5); p.bezierCurveTo(l * (.18 + .1 * t), y - a * 1.5, l * (.34 + .12 * t), y + a * 1.25, l * (.58 + .05 * t), y);
+      p.bezierCurveTo(l * (.72 + .05 * t), y - a * .95, l * .9, y - a * .25, l + 10, y - a * (1.1 - .8 * t));
+      const contour = new Path2D(p); p.lineTo(l + 10, h + 10); p.lineTo(-10, h + 10); p.closePath();
+      const q = c.createLinearGradient(l * (.1 + .3 * t), y - a, l * (.5 + .3 * t), y + a * 1.6);
+      q.addColorStop(0, i % 3 ? '#43b4ff' : '#7fe0ff'); q.addColorStop(.42, i % 2 ? '#0a62f2' : '#1479ff'); q.addColorStop(1, i % 3 ? '#02195e' : '#04102f');
+      c.save(); c.shadowColor = 'rgba(0,8,40,.55)'; c.shadowBlur = m * .02; c.shadowOffsetY = -m * .002; c.fillStyle = q; c.fill(p); c.restore();
+      c.strokeStyle = 'rgba(150,230,255,.6)'; c.lineWidth = Math.max(1, m * .0011); c.stroke(contour);
+    }
+  },
+  'Couleurs'(c, l, h) {
+    c.fillStyle = '#f2a65a'; c.fillRect(0, 0, l, h);
+    for (const [x, y, r, t] of [[.1,.15,.55,'#ff4d6d'],[.85,.1,.5,'#ffd166'],[.5,.95,.42,'#7b2ff7'],[.18,.95,.4,'#00b4d8'],[.86,.9,.42,'#06d6a0'],[.55,.45,.3,'#ff7b00']]) {
+      const g = c.createRadialGradient(x*l, y*h, 0, x*l, y*h, r*l); g.addColorStop(0, t); g.addColorStop(1, t + '00'); c.fillStyle = g; c.fillRect(0, 0, l, h);
+    }
+  },
+  'Page de texte'(c, l, h, u) {
+    c.fillStyle = etat.sombre ? '#1a1c1f' : '#ffffff'; c.fillRect(0, 0, l, h);
+    const m = Math.max(20 * u, l * .1); c.textBaseline = 'alphabetic';
+    for (let y = 30 * u, i = 0; y < h + 20 * u; i++) {
+      const titre = i % 7 === 0; y += (titre ? 40 : 25) * u;
+      c.font = `${titre ? 700 : 400} ${(titre ? 26 : 16) * u}px "Segoe UI",system-ui,sans-serif`;
+      c.fillStyle = etat.sombre ? (titre ? '#fff' : '#c8ccd1') : (titre ? '#0b0d10' : '#2c3138');
+      c.fillText(titre ? 'Lire à travers le verre' : Array.from({ length:6 }, (_, k) => PHRASES[(i + k) % 5]).join(' '), m, y, undefined);
+    }
+    c.fillStyle = etat.sombre ? '#1a1c1f' : '#ffffff'; c.fillRect(l - m, 0, m, h);
+  },
+  'Carreaux'(c, l, h, u) {
+    const p = 24 * u; c.fillStyle = '#f5f5f5'; c.fillRect(0, 0, l, h);
+    for (let y = 0, j = 0; y < h; y += p, j++) for (let x = 0, i = 0; x < l; x += p, i++) if ((i + j) % 2) {
+      c.fillStyle = i % 6 === 1 ? '#d71921' : j % 6 === 1 ? '#1479ff' : '#15181c'; c.fillRect(x, y, p, p);
+    }
+  },
+  'Mon image'(c, l, h) {
+    if (!image) return FONDS.Vagues(c, l, h);
+    const e = Math.max(l / image.width, h / image.height), a = image.width * e, b = image.height * e;
+    c.imageSmoothingQuality = 'high'; c.drawImage(image, (l - a) / 2, (h - b) / 2, a, b);
+  },
+};
+let fondFixe = null; // le fond sans la fenêtre, pour ne pas le redessiner pendant un glisser
+let cleFen = '';
+function peindreFond() {
+  const { l, h, f } = E, cle = [etat.fond, l, h, etat.sombre, image?.width].join();
+  if (fondFixe?.cle !== cle) { fondFixe = document.createElement('canvas'); fondFixe.width = l; fondFixe.height = h; FONDS[etat.fond](fondFixe.getContext('2d'), l, h, f); fondFixe.cle = cle; }
+  if (fondToile.width !== l || fondToile.height !== h) { fondToile.width = l; fondToile.height = h; }
+  fc.globalAlpha = 1; fc.drawImage(fondFixe, 0, 0);
+  if (etat.fenetres) for (const i of ordre) {
+    const w = val('w' + i); if (w < .002) continue;
+    const r = cadreFenetre(i), toile = toileFenetre(i, r), m = toile.marge, vers = APPS[i].geste === 'vers', e = vers ? .08 + .92 * w : .92 + .08 * w;
+    // Vers l'icône : le centre glisse jusqu'au dock. Sinon la fenêtre grandit sur place.
+    const X = r.x + r.l / 2, Y = r.y + r.h / 2, x = vers ? E.icones[i][0] * f + (X - E.icones[i][0] * f) * w : X, y = vers ? E.icones[i][1] * f + (Y - E.icones[i][1] * f) * w : Y;
+    fc.globalAlpha = borner(vers ? w * 2.2 : w, 0, 1); fc.drawImage(toile, x - (r.l / 2 + m) * e, y - (r.h / 2 + m) * e, toile.width * e, toile.height * e);
+  }
+  fc.globalAlpha = 1;
+}
+const cleFenetres = () => etat.fenetres ? ordre.map(i => { const w = val('w' + i); return w < .002 ? '' : [i, w.toFixed(4), cadreFenetre(i).x, cadreFenetre(i).y, w < .999 && APPS[i].geste === 'vers' ? E.icones[i].join() : ''].join(); }).join('|') : '';
+// Fenêtres d'essai : taille en DIP et place du centre, en part de l'écran.
+const FENETRES = [[560,360,.44,.63],[620,400,.52,.56],[520,320,.6,.66],[260,360,.7,.62],[500,330,.38,.6],[540,360,.55,.6]];
+const cadreFenetre = i => {
+  const { l, h, f } = E, [a, b, x, y] = FENETRES[i], [px_, py] = etat.positions[APPS[i].nom] || [x, y], L = Math.round(Math.min(a * f, l * .8)), H = Math.round(Math.min(b * f, h * .6));
+  return { x:Math.round(px_ * l - L / 2), y:Math.round(py * h - H / 2), l:L, h:H };
+};
+// Une fenêtre est peinte une fois avec son ombre, puis seulement déplacée.
+function toileFenetre(i, r) {
+  const app = APPS[i], { f } = E, s = etat.sombre, cle = [r.l, r.h, f, s].join(); if (app.toile?.cle === cle) return app.toile;
+  const t = app.toile = document.createElement('canvas'), m = t.marge = Math.ceil(44 * f), c = t.getContext('2d'), L = r.l / f, H = r.h / f; t.cle = cle; t.width = r.l + 2 * m; t.height = r.h + 2 * m;
+  const police = (g, n) => c.font = `${g} ${n}px "Segoe UI",system-ui,sans-serif`, plein = (k, x, y, l, h, q = 0) => { c.fillStyle = k; c.beginPath(); c.roundRect(x, y, l, h, q); c.fill(); }, mot = (k, texte, x, y) => { c.fillStyle = k; c.fillText(texte, x, y); };
+  const noir = i === 2 || i === 4, fond = noir ? '#16191e' : s ? '#202327' : '#fbfbfc', haut = noir ? '#20252c' : s ? '#2b2f35' : '#e9ecf0', encre = noir || s ? '#ffffff' : '#14171b', doux = noir || s ? '#c3c9d1' : '#3a4048', gris = noir || s ? '#383e46' : '#dfe3e8';
+  c.translate(m, m); c.scale(f, f); c.save(); c.shadowColor = 'rgba(0,0,0,.42)'; c.shadowBlur = 30 * f; c.shadowOffsetY = 10 * f; plein(fond, 0, 0, L, H, 8); c.restore();
+  c.beginPath(); c.roundRect(0, 0, L, H, 8); c.clip(); c.textBaseline = 'middle'; plein(haut, 0, 0, L, 34); police(600, 13); mot(encre, app.nom, 14, 17);
+  c.strokeStyle = encre; c.lineWidth = 1; c.beginPath(); c.moveTo(L - 100, 17.5); c.lineTo(L - 90, 17.5); c.rect(L - 62.5, 12.5, 9, 9); c.moveTo(L - 26, 12); c.lineTo(L - 16, 22); c.moveTo(L - 16, 12); c.lineTo(L - 26, 22); c.stroke();
+  const t4 = ['#d71921','#1479ff','#ffb703','#06a77d'];
+  if (i === 0) for (let k = 0; 50 + k * 30 < H; k++) { plein(t4[k % 4], 14, 48 + k * 30, 18, 18, 3); police(400, 14); mot(doux, ['Documents','Images','Musique','Projets','Téléchargements','Vidéos'][k % 6], 42, 57 + k * 30); mot(doux, `${12 + k * 7} éléments`, L * .62, 57 + k * 30); }
+  if (i === 1) { plein(gris, 14, 44, L - 28, 28, 14); police(400, 13); mot(doux, 'exemple.fr', 30, 58); plein('#1479ff', 0, 84, L, 96); police(700, 24); mot('#ffffff', 'Lire à travers le verre', 24, 132); police(400, 15); for (let k = 0; 206 + k * 26 < H; k++) mot(doux, PHRASES[k % 5], 24, 206 + k * 26); }
+  if (i === 2) { c.font = '400 14px Consolas,monospace'; for (let k = 0; 56 + k * 22 < H; k++) mot(k % 4 === 0 ? '#5ee0a0' : '#d5dae1', ['> cargo build','   Compiling systeme','   Compiling rendu','    Finished en 4,2 s'][k % 4], 16, 56 + k * 22); }
+  if (i === 3) { police(300, 34); c.textAlign = 'right'; mot(encre, '1 024', L - 18, 74); c.textAlign = 'center'; police(400, 16); [...'789÷456×123−0,=+'].forEach((z, k) => { const l = (L - 20) / 4, h = (H - 116) / 4, x = 10 + (k % 4) * l, y = 108 + (k >> 2) * h; plein(z === '=' ? '#1479ff' : gris, x + 2, y + 2, l - 4, h - 4, 4); mot(z === '=' ? '#ffffff' : encre, z, x + l / 2, y + h / 2); }); }
+  if (i === 4) { const g = c.createLinearGradient(0, 34, L, H); g.addColorStop(0, '#f06a35'); g.addColorStop(1, '#5a1f6e'); c.fillStyle = g; c.fillRect(0, 34, L, H - 34); c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(L / 2 - 18, H / 2 - 22); c.lineTo(L / 2 + 24, H / 2); c.lineTo(L / 2 - 18, H / 2 + 22); c.fill(); plein('rgba(255,255,255,.4)', 20, H - 26, L - 40, 4, 2); plein('#ffffff', 20, H - 26, (L - 40) * .4, 4, 2); }
+  if (i === 5) for (let k = 0; 50 + k * 46 < H; k++) { plein(gris, 14, 46 + k * 46, L - 28, 38, 6); police(400, 14); mot(encre, ['Écran','Son','Notifications','Alimentation','Stockage','Multitâche'][k % 6], 28, 65 + k * 46); plein(k % 2 ? doux : '#1479ff', L - 66, 56 + k * 46, 36, 18, 9); plein('#ffffff', L - (k % 2 ? 63 : 45), 59 + k * 46, 12, 12, 6); }
+  return t;
+}
+
+// ---------------------------------------------------------------- Verre : formules de verre.rs, sur la carte graphique
+const gl = $('verre').getContext('webgl2', { alpha:false, antialias:false });
+const SOMMETS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+const FLOU = `#version 300 es
+precision highp float; uniform sampler2D source; uniform vec2 taille, pas; uniform float ecart, niveau; out vec4 sortie;
+void main(){
+  vec2 uv = gl_FragCoord.xy / taille;
+  if (ecart < 0.05) { sortie = textureLod(source, uv, niveau); return; }
+  int n = int(ceil(ecart * 3.0)); vec4 somme = vec4(0.0); float total = 0.0;
+  for (int i = -n; i <= n; i++) { float x = float(i), p = exp(-x * x / (2.0 * ecart * ecart)); somme += textureLod(source, uv + pas * x, niveau) * p; total += p; }
+  sortie = somme / total;
+}`;
+const ECRAN = `#version 300 es
+precision highp float;
+uniform sampler2D net, flou; uniform vec2 ecran; uniform int nombre; uniform vec4 cadres[6]; uniform float rayons[6], presences[6], voiles[6]; uniform float maille;
+uniform int dock, mere; uniform vec3 cloche; uniform vec4 panneau, pont; uniform float rayonPanneau, voilePanneau, ombrePanneau, fondu;
+uniform vec2 origines[6]; uniform float trames[6], filets[6]; uniform float pas, grain; uniform vec3 encre, couleurFilet;
+uniform float bord, refraction, dispersion, saturation, reflet, trait, ombre, etendue, chute; uniform vec3 teinte, couleurOmbre;
+out vec4 sortie;
+const vec2 LUMIERE = vec2(-0.70710678); const float AMBIANT = 0.15, DIFFUS = 0.25;
+// Distance au contour, positive dedans, et normale vers l'extérieur.
+vec3 contour(vec2 p, vec4 c, float rayon){
+  vec2 demi = c.zw * 0.5, rel = p - c.xy - demi; float r = min(rayon, min(demi.x, demi.y));
+  vec2 q = abs(rel) - demi + r, s = vec2(rel.x < 0.0 ? -1.0 : 1.0, rel.y < 0.0 ? -1.0 : 1.0);
+  if (q.x > 0.0 && q.y > 0.0) { float l = length(q); return vec3(r - l, q / l * s); }
+  return q.x > q.y ? vec3(r - q.x, s.x, 0.0) : vec3(r - q.y, 0.0, s.y);
+}
+// Vague de verre : au-dessus de sa mi-hauteur, le dock est étiré vers le haut en cloche. On ramène le point dans le dock au repos.
+vec2 lever(vec2 p){
+  vec4 c = cadres[dock]; float m = c.y + c.w * 0.5, u = abs(p.x - cloche.x) / max(cloche.y, 1.0); if (cloche.z <= 0.0 || p.y >= m || u >= 1.0) return p;
+  float b = cos(1.57079633 * u); return vec2(p.x, m - (m - p.y) * c.w * 0.5 / (c.w * 0.5 + cloche.z * b * b));
+}
+float seul(vec2 p, int i){ return contour(i == dock ? lever(p) : p, cadres[i], rayons[i]).x; }
+// Goutte : union douce du verre d'où elle sort, du panneau et du pont. Rend la distance et la part du panneau.
+vec2 champ(vec2 p, int i){
+  float a = seul(p, i); if (i != mere) return vec2(a, 0.0);
+  float b = contour(p, panneau, rayonPanneau).x; if (pont.z > 0.5) b = max(b, contour(p, pont, pont.z * 0.5).x);
+  float h = max(fondu - abs(a - b), 0.0) / max(fondu, 0.001); return vec2(max(a, b) + h * h * fondu * 0.25, smoothstep(-8.0, 8.0, (b - a) / maille));
+}
+float courbure(float d, float b){ if (b <= 0.0) return 0.0; float p = 1.0 - clamp(d / b, 0.0, 1.0); return 1.0 - sqrt(max(0.0, 1.0 - p * p)); }
+float erreur(float x){ float t = 1.0 / (1.0 + 0.3275911 * abs(x));
+  float y = 1.0 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x); return x < 0.0 ? -y : y; }
+// Cadre arrondi flouté par une gaussienne : exact en largeur, somme de 24 tranches en hauteur.
+float portee(vec2 p, vec4 c, float rayon, float e){
+  vec2 demi = c.zw * 0.5, rel = p - c.xy - demi; float r = min(rayon, min(demi.x, demi.y));
+  if (e < 0.05) return clamp(contour(p, c, rayon).x + 0.5, 0.0, 1.0);
+  if (abs(rel.x) > demi.x + 3.0 * e || abs(rel.y) > demi.y + 3.0 * e) return 0.0;
+  float bas = max(-demi.y, rel.y - 3.0 * e), haut = min(demi.y, rel.y + 3.0 * e), h = (haut - bas) / 24.0, somme = 0.0;
+  for (int i = 0; i < 24; i++) { float y = bas + (float(i) + 0.5) * h, k = max(0.0, abs(y) - demi.y + r), l = demi.x - r + sqrt(max(0.0, r * r - k * k)), dy = y - rel.y;
+    somme += exp(-dy * dy / (2.0 * e * e)) * 0.5 * (erreur((rel.x + l) / (e * 1.41421356)) - erreur((rel.x - l) / (e * 1.41421356))); }
+  return somme * h / (e * 2.50662827);
+}
+void main(){
+  vec2 p = vec2(gl_FragCoord.x, ecran.y - gl_FragCoord.y); vec3 c = textureLod(net, p / ecran, 0.0).rgb;
+  float voile = 0.0;
+  for (int i = 0; i < nombre; i++) { vec2 z = p - vec2(0.0, chute); float a = ombre * presences[i] * portee(i == dock ? lever(z) : z, cadres[i], rayons[i], etendue);
+    if (i == mere) a = max(a, ombre * ombrePanneau * portee(z, panneau, rayonPanneau, etendue)); voile = voile + a - voile * a; }
+  c = mix(c, couleurOmbre, voile);
+  for (int i = 0; i < nombre; i++) {
+    vec3 k; float poids = 0.0;
+    if (i == mere || (i == dock && cloche.z > 0.0)) { // forme libre : la normale vient de la pente du champ
+      vec2 q = champ(p, i); if (q.x < -3.0) continue; poids = q.y; vec2 x = vec2(0.75, 0.0);
+      vec2 g = vec2(champ(p + x, i).x - champ(p - x, i).x, champ(p + x.yx, i).x - champ(p - x.yx, i).x) / 1.5; float n = length(g); k = vec3(q.x / max(n, 0.4), -g / max(n, 0.001));
+    } else k = contour(p, cadres[i], rayons[i]);
+    float d = k.x, part = clamp(d + 0.5, 0.0, 1.0) * presences[i]; if (part <= 0.0) continue;
+    float b = min(bord, min(cadres[i].z, cadres[i].w) * 0.5); if (i == mere) b = mix(b, min(bord, min(panneau.z, panneau.w) * 0.5), poids); vec2 e = k.yz * refraction * courbure(d, b);
+    vec3 v = vec3(texture(flou, (p - e * (1.0 - dispersion)) / ecran).r, texture(flou, (p - e) / ecran).g, texture(flou, (p - e * (1.0 + dispersion)) / ecran).b);
+    float gris = dot(v, vec3(0.2126, 0.7152, 0.0722)); v = clamp(gris + (v - gris) * (1.0 + saturation), 0.0, 1.0);
+    v = mix(v, teinte, mix(voiles[i], voilePanneau, poids));
+    float face = abs(dot(k.yz, LUMIERE)), force = AMBIANT + (1.0 - AMBIANT) * face * face, fil = clamp(trait + 0.5 - d, 0.0, 1.0);
+    float blanc = clamp(reflet * force * (fil * (1.0 - DIFFUS) + courbure(d, b) * DIFFUS), 0.0, 1.0); v = v * (1.0 - blanc) + blanc;
+    if (trames[i] > 0.0) { // grille de points, fixe à l'écran ; un point ne se montre que s'il tient en entier dans le verre
+      float point = 0.785398 * min(grain * grain, 1.0);
+      if (pas >= 3.0) { vec2 q = origines[i] + floor((p - origines[i]) / pas + 0.5) * pas; point = clamp(pas * grain * 0.5 - length(p - q) + 0.5, 0.0, 1.0) * clamp(seul(q, i) - pas * 0.5 + 1.0, 0.0, 1.0); }
+      v = mix(v, encre, trames[i] * point * (1.0 - poids));
+    }
+    v = mix(v, couleurFilet, filets[i] * fil); c = mix(c, v, part);
+  }
+  sortie = vec4(c, 1.0);
+}`;
+let P = null;
+function preparerCarte() {
+  const programme = source => {
+    const p = gl.createProgram();
+    for (const [type, texte] of [[gl.VERTEX_SHADER, SOMMETS], [gl.FRAGMENT_SHADER, source]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, texte); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nom = gl.getActiveUniform(p, i).name; u[nom.replace('[0]', '')] = gl.getUniformLocation(p, nom); }
+    return { p, u };
+  };
+  const texture = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); return t; };
+  P = { flou:programme(FLOU), ecran:programme(ECRAN), net:texture(), a:texture(), b:texture(), cadre:gl.createFramebuffer() };
+  gl.bindVertexArray(gl.createVertexArray());
+}
+function flouter() {
+  const { l, h, f } = E, ecart = T.flou * f, niveau = Math.max(0, Math.floor(Math.log2(ecart / 4 || 1))), k = 2 ** niveau;
+  const a = Math.max(1, Math.round(l / k)), b = Math.max(1, Math.round(h / k)), { p, u } = P.flou;
+  gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.source, 0); gl.uniform2f(u.taille, a, b); gl.uniform1f(u.ecart, ecart / k); gl.viewport(0, 0, a, b);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.cadre);
+  for (const [entree, sortie, x, y, n] of [[P.net, P.a, 1 / a, 0, niveau], [P.a, P.b, 0, 1 / b, 0]]) {
+    gl.bindTexture(gl.TEXTURE_2D, sortie); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, a, b, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sortie, 0);
+    gl.bindTexture(gl.TEXTURE_2D, entree); gl.uniform2f(u.pas, x, y); gl.uniform1f(u.niveau, n); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+function dessinerVerre() {
+  const { l, h, f, formes } = E, { p, u } = P.ecran, m = T.matiere, t = T.tailles, c = T.mode, liste = g => new Float32Array(formes.flatMap(g));
+  gl.viewport(0, 0, l, h); gl.useProgram(p);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, P.b); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, P.net);
+  gl.uniform1i(u.net, 0); gl.uniform1i(u.flou, 1); gl.uniform2f(u.ecran, l, h); gl.uniform1i(u.nombre, formes.length);
+  gl.uniform4fv(u.cadres, liste(q => [q.x, q.y, q.l, q.h].map(v => Math.round(v * f)))); gl.uniform1fv(u.rayons, liste(q => (q.rayon ?? T.formes.rayon) * f));
+  gl.uniform1fv(u.presences, liste(q => q.presence ?? 1)); gl.uniform1fv(u.voiles, liste(q => Math.max(m.opacite, q.voile || 0)));
+  const v = { bord:t.bord * f, refraction:T.vrai * t.refraction * f, dispersion:m.dispersion, saturation:T.vrai * m.saturation, reflet:T.vrai * m.reflet,
+    trait:T.formes.contour * f, ombre:m.ombre, etendue:t.ombre * f, chute:Math.round(t.chute * f), maille:f, pas:Math.round(t.grille * f), grain:T.formes.grain };
+  for (const k in v) gl.uniform1f(u[k], v[k]);
+  // Grille : centrée dans le verre au repos, en pixels entiers.
+  const debut = (a, long) => a + (long - (Math.floor(long / v.pas) - 1) * v.pas) / 2, trame = v.pas > 0 && T.formes.grain > 0;
+  gl.uniform2fv(u.origines, liste(q => trame ? [debut(Math.round((q.x0 ?? q.x) * f), Math.max(1, Math.round((q.repos ?? q.l) * f))), debut(Math.round(q.y * f), Math.round(q.h * f))] : [0, 0]));
+  gl.uniform1fv(u.trames, liste(q => trame && !q.nu ? m.grille : 0)); gl.uniform1fv(u.filets, liste(q => q.nu ? 0 : m.filet));
+  const g = E.panneau, c4 = q => q ? [q.x * f, q.y * f, q.l * f, q.h * f] : [0, 0, 0, 0];
+  gl.uniform1i(u.dock, E.idock); gl.uniform1i(u.mere, g ? g.mere : -1); gl.uniform3f(u.cloche, E.cloche[0] * f, E.cloche[1] * f, E.cloche[2] * f);
+  gl.uniform4fv(u.panneau, c4(g)); gl.uniform4fv(u.pont, c4(g?.pont)); gl.uniform1f(u.rayonPanneau, g ? g.rayon * f : 0); gl.uniform1f(u.voilePanneau, g ? Math.max(m.opacite, g.voile) : 0);
+  gl.uniform1f(u.ombrePanneau, g ? g.ombre : 0); gl.uniform1f(u.fondu, g ? g.fondu * f : 0); gl.uniform3fv(u.encre, rvb(c.encre)); gl.uniform3fv(u.couleurFilet, rvb(c.filet));
+  gl.uniform3fv(u.teinte, rvb(c.teinte)); gl.uniform3fv(u.couleurOmbre, rvb(c.ombre)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---------------------------------------------------------------- Moteur : une horloge, des valeurs qui vont vers leur cible
+const calme = matchMedia('(prefers-reduced-motion:reduce)'), immobile = () => calme.matches && !etat.forcer;
+const bezier = (x1, y1, x2, y2) => x => { if (x <= 0) return 0; if (x >= 1) return 1; let a = 0, b = 1; const v = (t, p, q) => 3 * (1-t) ** 2 * t * p + 3 * (1-t) * t * t * q + t ** 3;
+  for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (v(m, x1, x2) < x) a = m; else b = m; } return v((a + b) / 2, y1, y2); };
+const ENTREE = bezier(0,0,0,1), SORTIE = bezier(1,0,1,1), VIF = bezier(.55,.55,0,1), DROITE = x => x; // les trois premières viennent de demonstration.rs
+const V = {}, du = { fond:true, place:true }; let taches = [], horloge = 0, dernier = 0, prevu = 0, images = 0;
+const val = (n, d = 0) => V[n]?.v ?? d;
+const reveiller = () => { prevu ||= requestAnimationFrame(tic); };
+function redessiner(...quoi) { du.image = true; for (const q of quoi) du[q] = true; reveiller(); }
+function poser(n, v) { V[n] = { v, vit:0, vif:false }; du.image = true; }
+function aller(n, vers, duree, courbe = ENTREE, souple = true) {
+  const a = V[n] ||= { v:0, vit:0, vif:false }, s = C.mouvement.souplesse;
+  if (a.vif ? a.vers === vers : a.v === vers) return;
+  if (immobile() || duree <= 0) { poser(n, vers); return reveiller(); }
+  const ressort = souple && s > 0 && courbe !== SORTIE;
+  Object.assign(a, { de:a.v, vers, duree, courbe, ressort, t:0, vit:ressort && a.vif ? a.vit : 0, pas:Math.max(.0008, .002 * Math.abs(vers - a.v)), vif:true }); reveiller();
+}
+function avancer(a, dt) {
+  if (a.ressort) {
+    const w = 6.6 / a.duree, z = 2 * (1 - .75 * C.mouvement.souplesse) * w;
+    for (let r = dt; r > 0; r -= 2) { const h = Math.min(2, r); a.vit += (w * w * (a.vers - a.v) - z * a.vit) * h; a.v += a.vit * h; }
+    if (Math.abs(a.vers - a.v) < a.pas && Math.abs(a.vit) * a.duree < a.pas * 6) { a.v = a.vers; a.vit = 0; a.vif = false; }
+  } else { a.t += dt; const k = Math.min(1, a.t / a.duree); a.v = k === 1 ? a.vers : a.de + (a.vers - a.de) * a.courbe(k); a.vif = k < 1; }
+}
+function apres(ms, fn, cle) { taches.push({ quand:horloge + ms, fn, cle }); reveiller(); }
+function annuler(cle) { for (const q of taches) if (q.cle === cle) q.mort = true; taches = taches.filter(q => !q.mort); }
+// Rien ne tourne au repos : la boucle s'arrête dès qu'aucune valeur ne bouge et qu'aucune tâche n'attend.
+function tic(t) {
+  prevu = 0; const dt = (dernier ? Math.min(64, t - dernier) : 0) / (etat.lent ? 5 : 1); dernier = t; horloge += dt;
+  const dues = taches.filter(q => q.quand <= horloge).sort((a, b) => a.quand - b.quand); taches = taches.filter(q => q.quand > horloge);
+  for (const q of dues) if (!q.mort) q.fn(); // une tâche peut en annuler une autre, due elle aussi
+  let vif = false; for (const n in V) if (V[n].vif) { avancer(V[n], dt); du.image = true; vif ||= V[n].vif; }
+  if (du.image || du.place || du.fond) image_();
+  if (vif || taches.length) reveiller();
+  if (!prevu) dernier = 0;
+}
+
+// Passage d'un thème à l'autre : nombres et couleurs glissent, le reste change d'un coup.
+const hexa = c => '#' + c.map(v => Math.round(borner(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
+const entre = (a, b, k) => typeof b === 'number' && typeof a === 'number' ? a + (b - a) * k : typeof b === 'string' && b[0] === '#' ? hexa(melange(rvb(a), rvb(b), k)) :
+  b && typeof b === 'object' && !Array.isArray(b) ? Object.fromEntries(Object.keys(b).map(n => [n, entre(a[n], b[n], k)])) : b;
+let Tde = C, enRoute = false, flouVu = null;
+function image_() {
+  images++; const k = val('theme', 1); T = k < 1 ? entre(Tde, C, k) : C;
+  if (k < 1 && !(Tde.tailles.grille && C.tailles.grille)) T.tailles.grille = Tde.tailles.grille || C.tailles.grille; // vers un style sans grille, elle s'efface sans se resserrer
+  if (k < 1 || enRoute) du.place = true; enRoute = k < 1;
+  if (du.place) placer();
+  composer();
+  if (gl && P && !gl.isContextLost()) {
+    const cle = cleFenetres(), fond = du.fond || cle !== cleFen; cleFen = cle;
+    if (fond) { peindreFond(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, P.net); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, fondToile); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); }
+    if (fond || flouVu !== T.flou) { flouter(); flouVu = T.flou; }
+    dessinerVerre();
+  }
+  du.fond = du.place = du.image = false;
+}
+
+// ---------------------------------------------------------------- Mise en place, géométrie de maquette.rs
+const E = { l:1, h:1, f:1, formes:[], icones:[], cloche:[0,1,0], idock:0, panneau:null }; // taille en pixels, pixels par DIP, verres et icônes en DIP
+const px = (el, o) => { for (const k in o) el.style[k] = typeof o[k] === 'number' ? o[k] + 'px' : o[k]; };
+const POLICE = '"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif', regle = document.createElement('canvas').getContext('2d');
+const largeur = (texte, n = 14) => { regle.font = `600 ${n}px ${POLICE}`; return Math.round(regle.measureText(texte).width); };
+function ecrireHeure(toile, texte) {
+  const f = E.f, pas = Math.max(1, Math.round(T.tailles.point * f)), n = [...texte].map(s => CHIFFRES[s].split('|')), colonnes = n.reduce((s, g) => s + g[0].length + 1, -1);
+  toile.width = colonnes * pas; toile.height = 7 * pas; const c = toile.getContext('2d'); c.fillStyle = T.mode.encre; let x = 0;
+  for (const g of n) { g.forEach((ligne, j) => [...ligne].forEach((s, i) => { if (s === '#') { c.beginPath(); c.arc((x + i + .5) * pas, (j + .5) * pas, pas * T.formes.plein / 2, 0, 7); c.fill(); } })); x += g[0].length + 1; }
+  return [T.tailles.point > 0 ? toile.width / f : 0, toile.height / f];
+}
+let nomVu = 'Bureau';
+// Ce qui ne dépend que du thème et de la taille de l'écran.
+function placer() {
+  const s = $('scene'), L = s.clientWidth, H = s.clientHeight, t = T.tailles, k = T.mode;
+  const u = Math.min(1, L / (APPS.length * (t.icone + t.ecart) + t.ecart + 24)), dpr = devicePixelRatio || 1; // un écran étroit réduit tout
+  E.f = dpr * u; E.l = Math.max(1, Math.round(L * dpr)); E.h = Math.max(1, Math.round(H * dpr));
+  if ($('verre').width !== E.l || $('verre').height !== E.h) { $('verre').width = E.l; $('verre').height = E.h; }
+  const l = L / u, h = H / u; px($('dip'), { width:l, height:h, transform:`scale(${u})`, color:k.encre });
+  // Barre
+  const bl = l - 2 * t.detachement, m = t.marge, quand = maintenant(); px($('barre'), { left:t.detachement, top:t.detachement, width:bl, height:t.barre });
+  const [g, d] = [$('gauche'), $('droite')], [tg, td] = [g.children[0], d.children[0]];
+  for (const e of [tg, td]) px(e, { left:m, font:`600 14px/${t.barre}px ${POLICE}` });
+  tg.textContent = nomVu; td.textContent = quand.date;
+  const cible = largeur(nomVu) + 2 * m; if (V.gl?.vif) V.gl.vers = cible; else poser('gl', cible);
+  const [hl, hh] = ecrireHeure($('heure'), quand.heure), dl = largeur(quand.date) + hl + 3 * m;
+  px(g, { left:0 }); px(d, { left:bl - dl, width:dl }); px($('heure'), { left:dl - m - hl, top:(t.barre - hh) / 2, width:hl, height:hh });
+  // Dock au repos
+  const a = t.icone + t.ecart, wl = APPS.length * a + t.ecart, wh = t.icone + 2 * t.ecart, x = Math.round((l - wl) / 2), y = h - wh - t.ecart;
+  px($('dock'), { top:y, height:wh });
+  E.S = { l, h, u, a, wl, wh, x, y, bl, dl, c:APPS.map((_, i) => t.ecart / 2 + (i + .5) * a) };
+  E.haut = { dock:wh + t.ecart + t.ombre * 3, barre:-(t.barre + t.detachement + t.ombre * 3) };
+  const ty = t.ecart + t.icone + t.ecart / 2 - t.temoin / 2, large = Math.max(t.temoin_actif, .01);
+  APPS.forEach(app => {
+    const e = app.el, svg = e.q('svg');
+    px(e.q('.corps'), { width:a, transformOrigin:`${a / 2}px ${t.ecart + t.icone}px` });
+    px(e.q('.cadre'), { left:t.ecart / 2, top:t.ecart, width:t.icone, height:t.icone }); px(svg, { left:(a - t.dessin) / 2, top:t.ecart + (t.icone - t.dessin) / 2, width:t.dessin, height:t.dessin });
+    svg.innerHTML = app.trace.map(([chemin, couleur, force]) => `<path fill="${css(melange(rvb(couleur), melange(rvb(k.tuile), rvb(k.encre), force), T.matiere.monochrome))}" d="${chemin}"/>`).join('');
+    px(e.q('.point'), { top:ty, width:t.temoin, height:t.temoin, background:k.encre }); px(e.q('.trait'), { top:ty, width:large, height:t.temoin, background:k.accent });
+    if (C.mouvement.etiquette) e.removeAttribute('title'); else e.title = app.nom;
+  });
+  px($('marque'), { top:ty, height:t.temoin, background:k.accent });
+  $('menu').style.setProperty('--jour', k.accent);
+  px($('etiquette'), { borderColor:css(rvb(k.filet), T.matiere.filet), borderRadius:Math.min(14, T.formes.rayon) });
+  // Goutte d'essai
+  const q = $('goutte'); q.hidden = !etat.goutte; E.goutte = null;
+  if (etat.goutte) { const w = Math.min(230, l * .5), v = 130, gx = etat.posGoutte[0] * l - w / 2, gy = etat.posGoutte[1] * h - v / 2; px(q, { left:gx, top:gy, width:w, height:v, borderRadius:Math.min(T.formes.rayon, v / 2) }); E.goutte = { x:gx, y:gy, l:w, h:v }; }
+  // Loupe
+  const z = { Non:'none', Dock:`translateY(${-H * .06}px) scale(${Math.min(2.6, L / (wl * u) * .96)})`, Heure:'scale(4)', Nom:'scale(4)' }[etat.loupe];
+  px($('vue'), { transform:z, transformOrigin:{ Heure:'100% 0', Nom:'0 0' }[etat.loupe] || '50% 100%' });
+}
+// Ce qui bouge : appelé à chaque image pendant un mouvement.
+function composer() {
+  const t = T.tailles, S = E.S, f = E.f, a = S.a, n = APPS.length, net = v => Math.round(v * f) / f, G = t.survol / t.icone - 1, vague = C.mouvement.vague, F = Math.max(0, val('F')), X = val('X');
+  // Grossissement de chaque icône, puis largeur de sa place
+  let e = APPS.map((_, i) => { if (!vague) return G * val('s' + i); const d = Math.abs(X - S.c[i]) / (vague * a); return d >= 1 ? 0 : G * F * Math.cos(Math.PI * d / 2) ** 2; });
+  const elargit = vague && C.mouvement.elargit, plus = elargit ? e.reduce((s, v) => s + v, 0) * t.icone : 0, place = S.l - 16 - S.wl; if (plus > place) e = e.map(v => v * Math.max(0, place) / plus);
+  const w = e.map(v => a + (elargit ? v * t.icone : 0)), bords = [t.ecart / 2]; for (const v of w) bords.push(bords.at(-1) + v);
+  const W = bords[n] + t.ecart / 2, r = borner((X - t.ecart / 2) / a, 0, n), j = Math.min(n - 1, Math.floor(r)), sous = bords[j] + (r - j) * w[j] + X - (t.ecart / 2 + r * a);
+  const x = Math.abs(W - S.wl) < .01 ? S.x : net(borner(S.x + X - sous, 8, Math.max(8, S.l - 8 - W))), dl = net(W); // l'icône visée reste sous la souris
+  // À largeur constante, les voisines s'écartent un peu à l'intérieur de leur place.
+  const ecarte = APPS.map((_, i) => { const d = (S.c[i] - X) / ((vague + 1) * a); return !vague || elargit || Math.abs(d) >= 1 ? 0 : G * F * t.icone * .3 * Math.sin(Math.PI * d); });
+  const dy = val('cd') * E.haut.dock, by = val('cb') * E.haut.barre;
+  // Vague de verre : une cloche large de 2,9 fois la hauteur du dock, centrée sous la souris.
+  const haute = C.mouvement.bosse * borner(val('B'), 0, 1), demi = S.wh * 1.45, cloche = v => { const u = Math.abs(v - X) / demi; return u < 1 ? haute * Math.cos(Math.PI * u / 2) ** 2 : 0; };
+  E.cloche = [x + sous, demi, haute];
+  px($('dock'), { left:x, width:dl, transform:`translateY(${dy}px)` }); px($('barre'), { transform:`translateY(${by}px)` });
+  const large = Math.max(t.temoin_actif, .01), petit = Math.min(1, t.temoin / large), cx = [];
+  APPS.forEach((app, i) => {
+    const g = net(bords[i]), l = net(bords[i + 1]) - g, k = val('k' + i), y = val('y' + i), m = val('m' + i), q = app.el.q; cx[i] = g + l / 2;
+    px(app.el, { left:g, width:l });
+    px(q('.corps'), { left:(l - a) / 2, transform:`translate(${ecarte[i]}px,${40 * k - y}px) scale(${(1 + e[i]) * (1 - C.mouvement.pression * val('p' + i))})`, opacity:String(borner(1 - k, 0, 1)) });
+    px(q('.point'), { left:(l - t.temoin) / 2, opacity:String(val('o' + i) * borner(1 - k, 0, 1)) });
+    px(q('.trait'), { left:(l - large) / 2, opacity:String(m * borner(1 - k, 0, 1)), transform:`scaleX(${petit + (1 - petit) * m})` });
+    E.icones[i] = [x + cx[i] + ecarte[i], S.y + t.ecart + t.icone - t.icone * (1 + e[i]) / 2 - y + dy];
+  });
+  const vers = (liste, v) => { const b = borner(v, 0, n - 1), i = Math.min(n - 2, Math.floor(b)); return liste[i] + (liste[i + 1] - liste[i]) * (b - i); };
+  const mg = vers(cx, val('mg')), md = vers(cx, val('md')), mx = Math.min(mg, md) - large / 2;
+  px($('marque'), { left:mx, width:Math.abs(md - mg) + large, opacity:String(borner(val('mo'), 0, 1)) });
+  // Verres : barre, dock, nom de l'icône, goutte
+  const td = t.detachement, forme = E.formes = [], gl_ = val('gl');
+  if (T.formes.ilots) {
+    px($('gauche'), { width:gl_ });
+    forme.push({ x:td, y:td + by, l:gl_, h:t.barre }, { x:td + S.bl - S.dl, y:td + by, l:S.dl, h:t.barre });
+  } else { px($('gauche'), { width:gl_ }); forme.push({ x:td, y:td + by, l:S.bl, h:t.barre }); }
+  $('gauche').children[0].style.opacity = borner(val('go', 1), 0, 1);
+  E.idock = forme.length; forme.push({ x, y:S.y + dy, l:dl, h:S.wh, x0:S.x, repos:S.wl });
+  const eo = borner(val('eo'), 0, 1), q = $('etiquette');
+  if (eo > .002) {
+    const el = val('el'), i = val('ex'), haut = Math.min(S.y - vers(S.c.map(cloche), i), S.y + t.ecart + t.icone - t.icone * (1 + vers(e, i))) + dy, ex = net(borner(x + vers(cx, i) - el / 2, 8, Math.max(8, S.l - 8 - el))), ey = net(haut - 38 + 6 * (1 - eo));
+    px(q, { width:net(el), opacity:String(eo), transform:`translate(${ex}px,${ey}px)` }); q.hidden = false;
+    forme.push({ x:ex, y:ey, l:net(el), h:28, rayon:Math.min(14, T.formes.rayon), presence:eo, voile:.55, nu:true });
+  } else q.hidden = true;
+  if (E.goutte) forme.push(E.goutte);
+  composerMenu(x, dy, by);
+}
+// Menu en goutte : `g` va de 0 (verre plat) à 1 (panneau détaché). Le bord gonfle, devient une colonne, s'élargit, puis le pont se rompt.
+function composerMenu(x, dy, by) {
+  const g = val('g'), q = $('menu'); E.panneau = null; if (!menu) return;
+  if (g < .002 && menu.ferme) { q.hidden = true; menu = null; return; }
+  const S = E.S, td = T.tailles.detachement, haut = menu.i >= 0, bord = haut ? S.y + dy : td + by + T.tailles.barre, sens = haut ? -1 : 1, { l, h } = menu, saut = 12;
+  const ox = haut ? E.icones[menu.i][0] : td + S.bl - S.dl / 2, cx = borner(ox, 8 + l / 2, Math.max(8 + l / 2, S.l - (haut ? 8 : td) - l / 2)), R = Math.min(T.formes.rayon, 20);
+  const p = (a, b) => { const k = borner((g - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, de = (a, b, k) => a + (b - a) * k, y = u => bord + sens * u; // u : distance au bord, vers le dehors
+  const cadre = (c, larg, u0, u1) => ({ x:c - larg / 2, y:Math.min(y(u0), y(u1)), l:larg, h:Math.abs(u1 - u0) });
+  px(q, { transform:`translate(${Math.round((cx - l / 2) * E.f) / E.f}px,${Math.round(Math.min(y(saut), y(saut + h)) * E.f) / E.f}px)`, opacity:String(C.mouvement.goutte ? p(.5, .82) : g) });
+  if (!C.mouvement.goutte) { E.formes.push({ ...cadre(cx, l, saut, saut + h), rayon:R, presence:g, voile:.62 }); return; }
+  const larg = de(Math.min(48, l * .3), l, p(.2, .74)), u0 = de(-24, saut, p(.58, 1)), u1 = de(-8, saut + h, p(0, .58)), col = larg * .8 * (1 - p(.5, .94));
+  E.panneau = { ...cadre(de(ox, cx, p(.25, .75)), larg, u0, u1), rayon:de(Math.min(larg, u1 - u0) / 2, R, p(.35, .8)), voile:.62 * p(.3, .8), ombre:p(.1, .5), fondu:34 * p(0, .1) * (1 - p(.8, 1)),
+    mere:haut ? E.idock : T.formes.ilots ? 1 : 0, pont:g > .45 && col > 1 ? cadre(ox, col, -10, Math.max(u0 + 10, 0)) : null };
+}
+
+// ---------------------------------------------------------------- Ce que font le dock et la barre
+let menu = null, ordre = APPS.map((_, i) => APPS.length - 1 - i), vise = -1, montre = true, scene = '';
+const devant = i => { ordre = [...ordre.filter(j => j !== i), i]; };
+// `x` : place de la souris sur le dock au repos. Sans elle (clavier, démonstration), la vague glisse jusqu'à l'icône.
+function survoler(i, x, ms) {
+  const d = C.durees.survol, m = C.mouvement;
+  if (i >= 0) {
+    if (x !== undefined) poser('X', x); else if (val('F') < .02) poser('X', E.S.c[i]); else aller('X', E.S.c[i], ms || d, ms ? DROITE : VIF, !ms);
+  }
+  if (i !== vise) {
+    vise = i; APPS.forEach((_, j) => aller('s' + j, +(j === i), d, VIF)); aller('F', +(i >= 0), d, VIF); aller('B', +(i >= 0), d, ENTREE, false);
+    if (i >= 0 && m.etiquette) {
+      const nom = APPS[i].nom, l = largeur(nom, 13) + 26; $('etiquette').textContent = nom;
+      if (m.glisse && val('eo') > .05) { aller('ex', i, d * 1.4); aller('el', l, d * 1.4); } else { poser('ex', i); poser('el', l); }
+    }
+    aller('eo', +(i >= 0 && m.etiquette && !menu), d, ENTREE, false);
+  }
+  reveiller();
+}
+function sauter(i) {
+  let h = C.tailles.rebond, d = C.durees.lancement, t = 0; if (immobile() || !h || !d) return; annuler('saut' + i);
+  for (let k = 0; k < C.mouvement.sauts; k++) { const H = h, D = d / 2; apres(t, () => aller('y' + i, H, D, ENTREE, false), 'saut' + i); apres(t + D, () => aller('y' + i, 0, D, SORTIE, false), 'saut' + i); t += d; h *= .6; d *= Math.sqrt(.6); }
+}
+function presser(i) {
+  if (C.mouvement.pression && !immobile()) { annuler('presse' + i); aller('p' + i, 1, 80, ENTREE, false); apres(80, () => aller('p' + i, 0, C.durees.survol * 1.5), 'presse' + i); }
+}
+// Fenêtre : « vers » la fait partir de son icône ou y rentrer, « echelle » la fait grandir sur place.
+function fenetre(i, w, geste, duree, courbe, souple) { if (!V['w' + i]?.vif) APPS[i].geste = geste; aller('w' + i, w, duree, courbe, souple); }
+function suivante() { const i = ordre.findLast(j => APPS[j].visible); if (i !== undefined) APPS[i].etat = 'active'; }
+function activer(i) {
+  const app = APPS[i], avant = app.etat, d = C.durees; if (avant === 'active') return reduire(i);
+  presser(i); for (const a of APPS) if (a.etat === 'active') a.etat = 'ouverte'; app.etat = 'active'; app.visible = true; devant(i); annuler('f' + i);
+  if (avant === 'fermee') { sauter(i); apres(immobile() ? 0 : d.lancement * .45, () => fenetre(i, 1, 'echelle', d.ouverture), 'f' + i); } else fenetre(i, 1, 'vers', d.ouverture);
+  accorderEtats(); redessiner();
+}
+function reduire(i) { presser(i); APPS[i].etat = 'ouverte'; APPS[i].visible = false; annuler('f' + i); fenetre(i, 0, 'vers', C.durees.ouverture, VIF, false); suivante(); accorderEtats(); }
+function fermer(i) {
+  const app = APPS[i]; if (app.etat === 'fermee') return; const active = app.etat === 'active'; app.etat = 'fermee'; app.visible = false; annuler('f' + i);
+  fenetre(i, 0, 'echelle', C.durees.fermeture, SORTIE, false); if (active) suivante(); accorderEtats();
+}
+// Témoins et nom de l'application active. `direct` : sans mouvement, au démarrage.
+function accorderEtats(direct) {
+  const m = C.mouvement, d = C.durees, j = APPS.findIndex(a => a.etat === 'active'), va = direct ? poser : aller;
+  APPS.forEach((app, i) => {
+    const duree = app.etat === 'fermee' ? d.fermeture : d.ouverture; va('o' + i, +(app.etat === 'ouverte'), duree, VIF, false); va('m' + i, +(i === j && !m.glisse), duree, VIF, false);
+    app.el.setAttribute('aria-label', `${app.nom}, ${{ active:'active', ouverte:'ouverte', fermee:'fermée' }[app.etat]}`);
+  });
+  if (j >= 0) {
+    if (direct || val('mo') < .05) { poser('mg', j); poser('md', j); }
+    else { const droite = j > val('mg'); aller('mg', j, d.ouverture * (droite ? 1.2 : .7)); aller('md', j, d.ouverture * (droite ? .7 : 1.2)); } // le bord de tête part devant : le trait s'étire
+  }
+  va('mo', +(j >= 0 && m.glisse), d.ouverture, VIF, false);
+  const nom = j < 0 ? 'Bureau' : APPS[j].nom, ecrire = () => { nomVu = nom; $('gauche').children[0].textContent = nom; };
+  annuler('nom');
+  if (direct || immobile()) { ecrire(); poser('go', 1); redessiner('place'); }
+  else if (nom === nomVu) aller('go', 1, d.ouverture, ENTREE, false);
+  else { aller('go', 0, d.ouverture * .35, VIF, false); apres(d.ouverture * .35, () => { ecrire(); aller('gl', largeur(nom) + 2 * T.tailles.marge, d.ouverture); aller('go', 1, d.ouverture, ENTREE, false); }, 'nom'); }
+}
+const mois = () => {
+  const d = new Date(), n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), vide = (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7;
+  return `<b>${new Intl.DateTimeFormat('fr-FR', { month:'long', year:'numeric' }).format(d).replace(/^./, c => c.toUpperCase())}</b><div class="mois" tabindex="-1">${[...'LMMJVSD'].map(s => `<span>${s}</span>`).join('')}${'<span></span>'.repeat(vide)}${
+    Array.from({ length:n }, (_, i) => `<span${i + 1 === d.getDate() ? ' class="auj" aria-current="date"' : ''}>${i + 1}</span>`).join('')}</div>`;
+};
+// `i` : icône dont on ouvre le menu, ou -1 pour le calendrier. `prendre` : le menu reçoit le clavier.
+function ouvrirMenu(i, prendre) {
+  const q = $('menu'), app = APPS[i]; annuler('menu');
+  if (menu && menu.i !== i) { fermerMenu(); apres(immobile() ? 1 : C.durees.fermeture * val('g') + 20, () => ouvrirMenu(i, prendre), 'menu'); return; }
+  if (menu && !menu.ferme) return fermerMenu(prendre);
+  const retour = app ? app.el : $('boutonHeure'), actions = !app ? [] : [...{ fermee:[['Ouvrir', () => activer(i)]], ouverte:[['Afficher', () => activer(i)], ['Fermer', () => fermer(i)]], active:[['Réduire', () => reduire(i)], ['Fermer', () => fermer(i)]] }[app.etat], ['Régler les mouvements', ouvrirReglages]];
+  q.setAttribute('role', app ? 'menu' : 'dialog'); q.setAttribute('aria-label', app ? `Menu de ${app.nom}` : 'Calendrier');
+  q.innerHTML = app ? `<b>${app.nom}</b>` + actions.map(([nom]) => `<button type="button" role="menuitem" tabindex="-1">${nom}</button>`).join('') : mois();
+  q.querySelectorAll('button').forEach((b, k) => b.onclick = () => { arreter(); fermerMenu(true); actions[k][1](); });
+  q.hidden = false; q.inert = false; menu = { i, l:q.offsetWidth, h:q.offsetHeight, retour, ferme:false }; retour.setAttribute('aria-expanded', true);
+  if (prendre) (q.querySelector('button') || q.querySelector('.mois')).focus({ preventScroll:true });
+  aller('eo', 0, 60, DROITE, false); aller('g', 1, C.durees.ouverture * (1 - val('g')), DROITE, false); redessiner();
+}
+function fermerMenu(rendre) {
+  annuler('menu'); if (!menu || menu.ferme) return; menu.ferme = true; menu.retour.setAttribute('aria-expanded', false); if (rendre) menu.retour.focus({ preventScroll:true }); $('menu').inert = true;
+  aller('g', 0, C.durees.fermeture * val('g'), DROITE, false); if (vise >= 0 && C.mouvement.etiquette) aller('eo', 1, C.durees.survol, ENTREE, false); redessiner();
+}
+function ouvrirReglages() { panneau(true); const d = $('r-mouvement-bosse').closest('details'); d.open = true; d.scrollIntoView({ block:'start' }); d.querySelector('summary').focus({ preventScroll:true }); }
+function montrer(v) {
+  if (!v) fermerMenu();
+  const d = C.durees.apparition, courbe = v ? ENTREE : SORTIE, c = C.mouvement.cascade, cascade = v && c && !immobile() && val('cd') > .5;
+  montre = v; $('cacher').textContent = v ? 'Cacher le dock et la barre' : 'Montrer le dock et la barre'; annuler('k');
+  APPS.forEach((_, i) => { if (cascade) { poser('k' + i, 1); apres(d * .2 + i * c, () => aller('k' + i, 0, d * .8), 'k'); } else if (v) aller('k' + i, 0, d * .5); });
+  aller('cd', +!v, d, courbe, false); aller('cb', +!v, d, courbe, false);
+}
+
+// Démonstrations : jouent les vrais gestes l'un après l'autre, sans la souris.
+const dans = (ms, fn) => apres(ms, fn, 'scene'), ouvertes = () => APPS.map((_, i) => i).filter(i => APPS[i].etat !== 'fermee');
+const SCENES = {
+  'Apparition'() { const d = C.durees.apparition; montrer(false); dans(d + 350, () => montrer(true)); return 2 * d + 1000 + APPS.length * C.mouvement.cascade; },
+  'Survol'() { const suite = [0,1,2,3,4,5,4,3,2], pas = 260; suite.forEach((i, k) => dans(k * pas, () => survoler(i, undefined, k ? pas : 0))); dans((suite.length + 1) * pas, () => survoler(-1)); return (suite.length + 2) * pas + C.durees.survol; },
+  'Menus en goutte'() { const i = Math.max(0, APPS.findIndex(a => a.etat === 'active')), o = C.durees.ouverture, f = C.durees.fermeture, d = 400 + o + 900 + f; survoler(i); dans(400, () => ouvrirMenu(i)); dans(d - f, () => { fermerMenu(); survoler(-1); }); dans(d + 250, () => ouvrirMenu(-1)); dans(d + o + 1150, () => fermerMenu()); return d + o + f + 1400; },
+  'Lancement'() { let i = APPS.findIndex(a => a.etat === 'fermee'); if (i < 0) fermer(i = 1); const d = 350 + C.durees.lancement * C.mouvement.sauts + C.durees.ouverture; survoler(i); dans(450, () => activer(i)); dans(d + 500, () => survoler(-1)); return d + 1000; },
+  'Changer d\'application'() {
+    let i = APPS.findIndex(a => a.etat === 'active'); const autres = ouvertes().filter(j => j !== i), j = autres.at(-1) ?? 0; if (i < 0) i = autres.find(k => k !== j) ?? 0; const d = 650 + C.durees.ouverture;
+    survoler(j); dans(450, () => { if (APPS[j].etat !== 'active') activer(j); }); dans(450 + d, () => survoler(i)); dans(900 + d, () => { if (APPS[i].etat !== 'active') activer(i); }); dans(900 + 2 * d, () => survoler(-1)); return 1200 + 2 * d; },
+  'Réduire et rappeler'() { let i = APPS.findIndex(a => a.etat === 'active'); if (i < 0) activer(i = ouvertes()[0] ?? 0); const d = 600 + C.durees.ouverture; survoler(i); dans(450, () => { if (APPS[i].etat === 'active') reduire(i); }); dans(450 + d, () => { if (APPS[i].etat !== 'active') activer(i); }); dans(450 + 2 * d, () => survoler(-1)); return 800 + 2 * d; },
+  'Fermer'() { const i = APPS.findIndex(a => a.etat === 'active'), j = i < 0 ? ouvertes()[0] ?? 0 : i; survoler(j); dans(450, () => fermer(j)); dans(1000 + C.durees.fermeture, () => survoler(-1)); return 1300 + C.durees.fermeture; },
+};
+function arreter() {
+  if (!scene) return; const cachee = scene === 'Apparition' && !montre; annuler('scene'); fermerMenu(); scene = ''; $('legende').hidden = true; accorderScenes(); survoler(-1); if (cachee) montrer(true);
+}
+function jouer(nom, suite = []) {
+  arreter(); scene = nom; if (!montre && nom !== 'Apparition') montrer(true);
+  $('legende').textContent = immobile() ? `${nom} : sans mouvement, Windows coupe les animations` : nom; $('legende').hidden = false;
+  const d = SCENES[nom](); apres(d, () => { const encore = suite.length; arreter(); if (encore) jouer(suite[0], suite.slice(1)); }, 'scene'); accorderScenes();
+}
+const accorderScenes = () => { for (const b of $('scenes').querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', b.dataset.scene === scene); $('tout').textContent = scene ? 'Arrêter' : 'Tout jouer'; };
+$('scenes').innerHTML = '<button class="b" type="button" id="tout">Tout jouer</button>' + Object.keys(SCENES).map(n => `<button class="b" type="button" data-scene="${n}">${n}</button>`).join('') + '<button class="b" type="button" id="cacher">Cacher le dock et la barre</button>';
+$('scenes').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'cacher') { arreter(); montrer(!montre); } else if (b.id === 'tout') { const n = Object.keys(SCENES); if (scene) arreter(); else jouer(n[0], n.slice(1)); } else jouer(b.dataset.scene); };
+
+APPS.forEach((app, i) => {
+  const e = app.el = document.createElement('button'); e.className = 'app'; e.type = 'button'; e.tabIndex = i ? -1 : 0; e.q = s => e.querySelector(s);
+  e.innerHTML = '<span class="corps"><span class="cadre"></span><svg viewBox="0 0 32 32" aria-hidden="true"></svg></span><i class="point"></i><i class="trait"></i>';
+  app.visible = app.etat === 'active'; app.geste = 'echelle'; poser('w' + i, +app.visible);
+  e.onclick = () => { arreter(); fermerMenu(); activer(i); }; e.oncontextmenu = v => { v.preventDefault(); arreter(); ouvrirMenu(i, true); }; e.setAttribute('aria-haspopup', 'menu'); e.setAttribute('aria-expanded', false);
+  e.onfocus = () => { if (e.matches(':focus-visible')) { arreter(); survoler(i); } }; e.onblur = v => { if (!scene && !$('dock').contains(v.relatedTarget) && !$('dock').matches(':hover')) survoler(-1); };
+  e.onkeydown = v => { const n = { ArrowRight:i + 1, ArrowLeft:i - 1, Home:0, End:APPS.length - 1 }[v.key];
+    if (v.key === 'Delete') fermer(i); else if (v.key === 'ArrowUp') { v.preventDefault(); arreter(); ouvrirMenu(i, true); } else if (n !== undefined) { v.preventDefault(); const s = APPS[(n + APPS.length) % APPS.length].el; APPS.forEach(a => a.el.tabIndex = -1); s.tabIndex = 0; s.focus(); } };
+  $('dock').append(e);
+});
+// Souris : la place est lue sur le dock au repos, pour que la vague ne se poursuive pas elle-même.
+const enDip = e => { const r = $('dip').getBoundingClientRect(), k = E.S.l / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+let vue_ = '';
+$('scene').onpointermove = e => {
+  const ici = [e.clientX, e.clientY].join(); if (ici === vue_ || !E.S) return; vue_ = ici; const [x, y] = enDip(e);
+  if (e.target.closest('#dock')) { arreter(); const X = x - E.S.x; survoler(borner(Math.floor((X - T.tailles.ecart / 2) / E.S.a), 0, APPS.length - 1), X); }
+};
+$('dock').onpointerleave = () => { if (!scene) survoler(-1); };
+$('boutonHeure').onclick = () => { arreter(); ouvrirMenu(-1, true); };
+$('menu').onkeydown = e => { const b = [...$('menu').querySelectorAll('button')], k = b.indexOf(document.activeElement), n = { ArrowDown:k + 1, ArrowUp:k - 1, Home:0, End:b.length - 1 }[e.key];
+  if (e.key === 'Tab') { e.preventDefault(); fermerMenu(true); } else if (n !== undefined && b.length) { e.preventDefault(); b[(n + b.length) % b.length].focus(); } };
+$('menu').oncontextmenu = e => e.preventDefault();
+addEventListener('pointerdown', e => { if (menu && !e.target.closest('#menu, #boutonHeure, .app')) fermerMenu(); }, true); // un clic ailleurs ferme le menu
+
+// ---------------------------------------------------------------- Panneau
+const choix = (id, noms, lire, ecrire) => {
+  $(id).innerHTML = noms.map((n, i) => `<label><input type="radio" name="${id}" id="${id}-${i}" value="${n}">${n}</label>`).join('');
+  $(id).onchange = v => ecrire(v.target.value); return () => $(id).querySelectorAll('input').forEach(e => e.checked = e.value === lire());
+};
+const memeVerre = nom => { const c = CARACTERES[nom] || {}, d = depart(); return ['tailles.flou','tailles.bord','tailles.refraction','matiere.dispersion','matiere.saturation','matiere.reflet','matiere.opacite']
+  .every(k => { const [s, n] = k.split('.'); return C[s][n] === (c[s]?.[n] ?? d[s][n]); }); };
+const caractere = () => Object.keys(CARACTERES).find(memeVerre);
+const MOTS = { 'Vrai verre':'Déforme le fond au bord. Allumé dès le premier lancement, au choix de l\'auteur ; il coûte du processeur quand l\'écran bouge.',
+  'Flou de Windows':'Ce qu\'Abysse montre sans le vrai verre : flou d\'environ 20, réglé par Windows, sans déformation ni reflet.' };
+const allure = () => Object.keys(ALLURES).find(a => CLES_ALLURE.every(([s, n]) => C[s][n] === (ALLURES[a][s]?.[n] ?? depart()[s][n])));
+const accorder = [
+  choix('allures', Object.keys(ALLURES), allure, v => { arreter(); prendreAllure(v); tout(); jouer('Survol'); }),
+  choix('styles', Object.keys(STYLES), () => etat.style, v => { const c = caractere(); etat.style = v; etat.retouches = mouvements(etat.retouches); if (c) prendreCaractere(c); tout(); }),
+  choix('modes', ['Clair','Sombre'], () => etat.sombre ? 'Sombre' : 'Clair', v => { etat.sombre = v === 'Sombre'; tout(); }),
+  choix('fonds', [...Object.keys(FONDS)], () => etat.fond, v => { if (v === 'Mon image') $('fichier').click(); if (v !== 'Mon image' || image) etat.fond = v; tout(); }),
+  choix('matieres', Object.keys(MOTS), () => etat.matiere, v => { etat.matiere = v; tout(); }),
+  choix('loupes', ['Non','Dock','Heure','Nom'], () => etat.loupe, v => { etat.loupe = v; tout(); }),
+  choix('caracteres', Object.keys(CARACTERES), caractere, v => {
+    etat.matiere = 'Vrai verre'; prendreCaractere(v); tout(); }),
+];
+$('loupes').querySelectorAll('label').forEach((e, i) => e.lastChild.data = ['Sans loupe','Loupe : dock','Loupe : heure','Loupe : nom'][i]);
+$('groupes').innerHTML = GROUPES.map(([nom, ouvert, liste]) => `<details ${ouvert ? 'open' : ''}><summary>${nom}</summary>${liste.map(([s, n, a, b, p, titre, mot]) => {
+  const id = `r-${s}-${n}`; return a === 'case' || a === 'couleur' ? `<label class="case" title="${n}"><input type="${a === 'case' ? 'checkbox' : 'color'}" id="${id}"> ${titre}</label>` :
+    `<div class="r" title="${s}.${n}"><label for="${id}">${titre}</label><output for="${id}"></output><input type="range" id="${id}" min="${a}" max="${b}" step="${p}">${mot ? `<small>${mot}</small>` : ''}</div>`; }).join('')}</details>`).join('');
+const REGLAGES = GROUPES.flatMap(g => g[2]);
+for (const [s, n, a] of REGLAGES) $(`r-${s}-${n}`).oninput = e => { const c = e.target; etat.avant = false; regler(s, n, a === 'case' ? c.checked : a === 'couleur' ? c.value : +c.value); accorderPanneau();
+  poser('theme', 1); if (n === 'glisse') accorderEtats(); redessiner('place'); };
+// Curseur principal : passe par Vif, Souple et Liquide. Sa place se lit sur la durée d'apparition, propre à chacun.
+const CRANS = ['Vif','Souple','Liquide'].map(n => ALLURES[n]);
+$('raideur').oninput = e => { const v = +e.target.value * 2, i = Math.min(1, Math.floor(v)), k = v - i, [a, b] = [CRANS[i], CRANS[i + 1]], pas = Object.fromEntries(REGLAGES.map(g => [g[1], g[4]])); etat.avant = false;
+  for (const [s, n] of CLES_ALLURE) { const x = a[s]?.[n] ?? BASE[s][n], y = b[s]?.[n] ?? BASE[s][n], q = pas[n]; regler(s, n, typeof x === 'number' ? +(Math.round((x + (y - x) * k) / q) * q).toFixed(3) : k < .5 ? x : y); }
+  accorderPanneau(); poser('theme', 1); accorderEtats(); redessiner('place'); };
+const raideur = () => { const v = C.durees.apparition, [a, b, c] = CRANS.map(q => q.durees.apparition); return borner(v < b ? (v - a) / (b - a) / 2 : .5 + (v - b) / (c - b) / 2, 0, 1); };
+function toml() {
+  const r = etat.retouches, blocs = Object.keys(BASE).filter(s => r[s] && Object.keys(r[s]).length).map(s => `${s === 'mouvement' ? '# Proposition de la maquette, absente du thème d\'Abysse\n' : ''}[${s}]\n` + Object.entries(r[s]).map(([k, v]) => `${k} = ${typeof v === 'string' ? `"${v.toUpperCase()}"` : typeof v === 'number' && !Number.isInteger(v) ? +v.toFixed(3) : v}`).join('\n'));
+  return `# Style ${etat.style}, vu en ${etat.sombre ? 'sombre' : 'clair'}, ${etat.matiere.toLowerCase()}\n` + (blocs.length ? blocs.join('\n\n') : '# Aucune valeur changée');
+}
+function accorderPanneau() {
+  C = theme(); document.documentElement.dataset.theme = etat.sombre ? 'dark' : 'light'; accorder.forEach(f => f()); const d = depart();
+  for (const [s, n, a] of REGLAGES) { const e = $(`r-${s}-${n}`), v = C[section(s)][n]; if (a === 'case') e.checked = v; else e.value = v;
+    if (typeof a === 'number') { const l = e.parentElement; l.querySelector('output').textContent = String(+v.toFixed(2)).replace('.', ','); l.classList.toggle('change', v !== d[s][n]); } }
+  $('raideur').value = raideur(); $('raideurMot').textContent = allure() === 'Validé' ? 'durées validées' : `${Math.round(raideur() * 100)} %`;
+  $('motMatiere').textContent = MOTS[etat.matiere]; $('avecFenetre').checked = etat.fenetres; $('avecGoutte').checked = etat.goutte; $('lent').checked = etat.lent; $('forcer').checked = etat.forcer; $('caseForcer').hidden = !calme.matches; $('motAllure').textContent = ALLURES[allure()]?.mot || 'Réglage personnel.';
+  $('avant').setAttribute('aria-pressed', etat.avant); $('toml').value = toml(); garder();
+}
+function tout(direct) {
+  const avant = T; accorderPanneau(); Tde = avant;
+  if (direct) poser('theme', 1); else { accorderEtats(); poser('theme', 0); aller('theme', 1, C.durees.ouverture, ENTREE, false); } // d'un style à l'autre, tout glisse
+  redessiner('fond', 'place');
+}
+$('avecFenetre').onchange = e => { etat.fenetres = e.target.checked; tout(); };
+$('avecGoutte').onchange = e => { etat.goutte = e.target.checked; tout(); };
+$('lent').onchange = e => { etat.lent = e.target.checked; accorderPanneau(); };
+$('forcer').onchange = e => { etat.forcer = e.target.checked; tout(); };
+$('avant').onclick = () => { etat.avant = !etat.avant; tout(); };
+$('raz').onclick = () => { prendreDepart(); tout(); };
+$('copier').onclick = async () => { let ok = true; try { await navigator.clipboard.writeText(toml()); } catch { $('toml').select(); ok = document.execCommand('copy'); }
+  $('copier').textContent = ok ? 'Valeurs copiées' : 'Copie refusée : sélectionner le texte'; setTimeout(() => $('copier').textContent = 'Copier les valeurs', 1800); };
+const panneau = visible => { document.body.classList.toggle('seul', !visible); $('montrer').hidden = visible; $(visible ? 'masquer' : 'montrer').focus({ preventScroll:true }); };
+$('masquer').onclick = () => panneau(false); $('montrer').onclick = () => panneau(true);
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (menu && !menu.ferme) fermerMenu(true); else panneau(document.body.classList.contains('seul')); });
+
+async function charger(f) { if (!f?.type.startsWith('image/')) return; try { image = await createImageBitmap(f); etat.fond = 'Mon image'; fondFixe = null; } catch { alert('Cette image ne peut pas être lue. Essayer un fichier JPG ou PNG.'); } tout(); }
+$('fichier').onchange = e => { charger(e.target.files[0]); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); charger(e.dataTransfer.files[0]); });
+
+// Glisser la fenêtre et la goutte
+function glisser(el, saisir) {
+  el.onpointerdown = e => { const s = saisir(e); if (!s) return; e.stopPropagation(); el.setPointerCapture(e.pointerId); const r = $('vue').getBoundingClientRect(), [x, y] = s.lire(), X = e.clientX, Y = e.clientY;
+    el.onpointermove = m => { s.ecrire([borner(x + (m.clientX - X) / r.width, 0, 1), borner(y + (m.clientY - Y) / r.height, 0, 1.2)]); redessiner('place'); };
+    el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; garder(); }; };
+}
+glisser($('goutte'), () => ({ lire:() => etat.posGoutte, ecrire:v => { etat.posGoutte = v; } }));
+glisser($('vue'), e => {
+  if (!etat.fenetres || e.target.closest('#dock, #menu, #boutonHeure')) return null;
+  const r = $('vue').getBoundingClientRect(), x = (e.clientX - r.left) / r.width * E.l, y = (e.clientY - r.top) / r.height * E.h;
+  const i = ordre.findLast(j => { const c = cadreFenetre(j); return APPS[j].visible && val('w' + j) > .5 && x >= c.x && x <= c.x + c.l && y >= c.y && y <= c.y + c.h; }); if (i === undefined) return null;
+  arreter(); for (const a of APPS) if (a.etat === 'active') a.etat = 'ouverte'; APPS[i].etat = 'active'; devant(i); accorderEtats(); redessiner();
+  const c = cadreFenetre(i), nom = APPS[i].nom; return { lire:() => [(c.x + c.l / 2) / E.l, (c.y + c.h / 2) / E.h], ecrire:v => { etat.positions[nom] = v; } };
+});
+$('goutte').onkeydown = e => { const v = { ArrowLeft:[-.01,0], ArrowRight:[.01,0], ArrowUp:[0,-.01], ArrowDown:[0,.01] }[e.key]; if (!v) return; e.preventDefault();
+  etat.posGoutte = etat.posGoutte.map((p, i) => borner(p + v[i], 0, 1)); redessiner('place'); };
+
+if (gl) { preparerCarte(); $('verre').addEventListener('webglcontextlost', e => e.preventDefault()); $('verre').addEventListener('webglcontextrestored', () => { preparerCarte(); redessiner('fond', 'place'); }); } else $('alerte').hidden = false;
+const suivi = new ResizeObserver(() => redessiner('fond', 'place')); suivi.observe($('scene'));
+calme.onchange = () => tout();
+const minute = () => setTimeout(() => { redessiner('place'); minute(); }, 60050 - Date.now() % 60000); minute();
+accorderEtats(true); placer(); tout(true); poser('cd', 1); poser('cb', 1); montrer(true); // à l'ouverture, la barre et le dock entrent
+</script>
+</body>
+</html>

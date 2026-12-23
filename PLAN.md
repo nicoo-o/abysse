@@ -30,13 +30,17 @@
   verre aux valeurs du thème. Éteint tant que personne n'ouvre d'`Oeil` ; à la moindre erreur, le flou de Windows revient.
   Essais `socle -- verre` et `capture` (`docs/mesures.md`). `abysse` ne s'en sert pas encore.
 - **Reste ouvert** : au repos, 0 verre dessiné, mais la capture réveille le programme quand autre chose bouge à l'écran
-  (2,4 et 5,7 % d'un cœur mesurés, pour un objectif de 0,1 %). À régler avant d'allumer l'option pour la vraie barre.
+  (2,4 et 5,7 % d'un cœur mesurés, pour un objectif de 0,1 %). L'auteur l'accepte et veut le vrai verre dès le premier
+  lancement ; l'allègement reste à chercher.
 - **À décider par l'auteur** : l'accord pour supprimer les thèmes non retenus.
 - Phase 2, point 7 fait, **durées validées par l'auteur** : `abysse --demonstration` enchaîne les mouvements du dock et
   de la barre factices avec Ctrl+Alt+Maj+F10. La vraie barre n'est pas masquée.
 - Phase 2, point 8 fait : au repos, le fil d'interface ne se réveille pas et le processeur reste sous 0,1 % d'un cœur
   (`docs/mesures.md`). La mesure a révélé un plantage à la fermeture, corrigé et gardé par un test.
-- **Suite : phase 3, point 2 (affichage du dock).** Le point 1 est fait. Les essais qui restent sont
+- **En attente de l'auteur** : son avis sur la maquette interactive (`maquettes/abysse.html`, à ouvrir dans un navigateur) :
+  les mouvements repris de Glass Dock (vague de verre, menus en goutte, entrée en cascade) et leurs réglages. Ce qu'il
+  garde ira dans `themes/defaut.toml`. La maquette n'est pas du code d'Abysse : rien n'est encore porté en Rust.
+- **Suite, après cet avis : phase 3, point 2 (affichage du dock).** Le point 1 est fait. Les essais qui restent sont
   dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie
   barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -52,6 +56,12 @@
 | Style | Identité Abysse, vrai mélange de Nothing et de macOS, trouvée par essais visuels |
 | Matière | Liquid glass sur toutes les directions |
 | Direction | Mélange Goutte-Matrice : gélule et îlots de Goutte, grille de points et icônes d'une encre de Matrice ; variante Équilibré |
+| Verre de départ | Préréglage **Plus liquide** |
+| Vrai verre | **Allumé dès le premier lancement**, avec sa consommation actuelle. Exception voulue à « toute nouvelle option est éteinte par défaut » |
+| Réglage du verre | Plusieurs préréglages, et des curseurs pour qui veut personnaliser (phase 4, point 4) |
+| Mouvements de départ | Préréglage **Souple**, avec trois mouvements inspirés de Glass Dock : loupe et vague de verre, menus en goutte, entrée en cascade (phase 3, point 5). Ni halo ni onde au clic |
+| Réglage des mouvements | Des préréglages, un curseur de rigide à souple, et des curseurs détaillés (phase 4, point 5) |
+| Style après Glass Dock | On garde celui d'Abysse ; on ne prend à Glass Dock que le mouvement et la vie du verre |
 | Panneaux | Ceux de Windows d'abord, puis les nôtres : son, calendrier, batterie, réseau, Bluetooth |
 | Touche Windows | Lanceur Abysse après le dock, éteint par défaut |
 | Diffusion | Pour l'auteur, mais publiable |
@@ -67,6 +77,7 @@
 | `crates/garde` | Second exécutable, `abysse-garde.exe` : rend l'état d'origine si Abysse meurt | 1 |
 | `crates/rendu` | Direct2D, DirectWrite, `Windows.UI.Composition`, thème, mode photo | 2 |
 | `crates/dock`, `crates/barre` | Une surface chacune | 3, 4 |
+| `crates/reglages` | Fenêtre de réglages, d'abord pour le verre et les mouvements | 4 |
 | `crates/panneaux`, `crates/lanceur` | Panneaux, puis lanceur | 5, 6 |
 | `crates/abysse` (existe) | Assemblage : réglages, démarrage, boucle de messages | toutes |
 
@@ -294,8 +305,18 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
 3. **Actions** : lancer, activer, réduire, choisir entre plusieurs fenêtres, menu du clic droit (épingler, fermer).
    Applications du Store comprises.
 4. **Clavier** : un raccourci donne la main au dock, puis flèches, Entrée et Échap. Claude peut ainsi le tester sans souris.
-5. **Animations** : survol, lancement, ouverture et fermeture, selon l'identité. Respect du réglage Windows qui coupe
-   les animations.
+5. **Animations** : survol, lancement, ouverture et fermeture, préréglage Souple. Respect du réglage Windows qui coupe
+   les animations. Les mesures de Glass Dock sont dans `docs/references.md` ; tout s'écrit de zéro.
+   - **Loupe et vague de verre** : l'icône visée grossit, ses voisines un peu, posées sur leur bas. Le bord haut du verre
+     se soulève en cloche sous la souris et la suit ; le bas et la largeur du dock ne bougent pas.
+   - **Menus en goutte** : le menu du clic droit sort du dock en colonne de verre collée au bord, s'élargit, puis le pont
+     se rompt. Fermeture par le chemin inverse. Même forme pour les panneaux de la barre du haut (phase 5).
+   - **Entrée en cascade** : le dock monte depuis le bas, puis les icônes arrivent l'une après l'autre.
+   - Contour, ombre, déformation et filet suivent la même forme : verre, bosse et goutte sont un seul calcul de distance.
+   - À vérifier d'abord : la fenêtre du dock devra être plus haute que le verre (bosse, goutte) sans prendre les clics
+     au-dessus, et le coût du verre redessiné à chaque image pendant le survol.
+   - Fini quand : chaque mouvement se voit à la démonstration, s'interrompt et repart sans saut, disparaît si Windows coupe
+     les animations, et rien ne tourne une fois le mouvement fini.
 6. **Place** : le dock réserve son espace et passe derrière une application en plein écran.
 7. **Remplacement** : l'option « masquer la barre Windows » se branche ici, éteinte par défaut.
    À reprendre du socle (relecture du 2026-12-23), avant que le dock tourne en permanence :
@@ -317,6 +338,30 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
    `ms-availablenetworks:`) ne sont pas documentées : si l'essai échoue, la page des Paramètres s'ouvre à la place.
 3. **Icônes de notification** : Windows n'offre aucune API publique pour lire celles des autres programmes. Un bouton de
    la barre fait donc réapparaître la barre Windows le temps d'y accéder.
+4. **Réglages du verre** : une fenêtre à nous, ouverte depuis le menu du clic droit du dock ou de la barre.
+   - **Préréglages** : Comme prévu (`defaut.toml`), Plus liquide, Plus givré, Plus discret. Leurs valeurs partent de la
+     maquette et sont à valider par l'auteur. Au premier lancement : Plus liquide, vrai verre allumé. Son interrupteur est
+     ici, avec sa consommation écrite à côté.
+   - **Curseurs**, sous « Personnaliser » : flou, déformation au bord, largeur du bord, franges de couleur, couleurs
+     ravivées, reflet, teinte. Bornes de `theme.rs`, jamais dépassables. Vrai verre éteint : seuls ceux qui agissent encore
+     restent actifs.
+   - **Aperçu en direct** sur le vrai dock et la vraie barre, sans redémarrer : aujourd'hui le thème n'est lu qu'au départ.
+   - **Garder et revenir** : valeurs écrites dans `%LOCALAPPDATA%\Abysse\theme.toml`, de façon atomique ; retour au
+     préréglage choisi en un geste ; enregistrer sa version sous un nom.
+   - Tout se règle aussi au clavier. Fenêtre fermée, rien ne tourne.
+   - À part : ramener la capture du vrai verre sous l'objectif de repos (voir « Reste ouvert » dans l'état actuel).
+   - Fini quand : chaque préréglage et chaque curseur change le verre à l'écran, un fichier abîmé rend le thème par défaut,
+     et le choix est encore là après un redémarrage d'Abysse.
+5. **Réglages des mouvements** : dans la même fenêtre que le verre, avec les mêmes règles (aperçu en direct, écriture
+   atomique, clavier, retour au préréglage, version enregistrée sous un nom).
+   - **Préréglages** : Souple (au départ), Validé (les durées validées à la phase 2), Vif, Liquide. Valeurs de la maquette,
+     à valider par l'auteur.
+   - **Curseur principal, de rigide à souple** : il règle d'un seul geste durées, élan, vague et cascade.
+   - **Curseurs**, sous « Personnaliser » : durées, taille de l'icône visée, largeur de la loupe, hauteur de la vague de
+     verre, élan, sauts au lancement, cascade, menus en goutte ou simples. Bornes ajoutées à `theme.rs`.
+   - Le réglage de Windows qui coupe les animations passe toujours avant ces choix.
+   - Fini quand : chaque préréglage et chaque curseur se voit sur le vrai dock sans redémarrer, et le choix est encore là
+     après un redémarrage d'Abysse.
 
 **Terminé quand** : dock et barre tournent ensemble, y compris en plein écran et après un changement d'échelle.
 
