@@ -46,9 +46,19 @@ code d'Abysse : 527 relevés en 60 s, 0 écart. La barre est ensuite rendue (`vu
 - Non essayé : la remontée par la souris au bord de l'écran, un vrai clic, un programme en plein écran, une durée plus
   longue.
 
+## 2026-12-23 : retour de la vraie barre sans masquage automatique, build 26300
+
+`./tools/essai-origine.ps1 -Vraie`, panneau Terminal : le masquage automatique est coupé (état 0), les six cas de
+`essai-retour.ps1` sont rejoués, puis le réglage est remis. 6 cas réussis sur 6 en 13 s, chacun rendu à
+`vue=Visible etat=0`. Réglage lu `etat=1` avant et après. Ensuite, sans le code d'Abysse : style étendu 0x88, fenêtre
+visible, aucun processus Abysse ni veilleur.
+
+Avant cela, sur la fausse barre (`./tools/essai-origine.ps1`, 31 s) : le réglage revient quand le script va au bout et
+quand il est tué, barre masquée. Non essayé : le script et son veilleur tués ensemble. La barre resterait toujours
+affichée, donc utilisable, et le lancement suivant avec `-Vraie` remettrait le réglage.
+
 ## Reste à mesurer, sur la vraie barre et après accord
 
-- les six cas avec une origine sans masquage automatique (état 0) ;
 - la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur) ;
 - l'espace réservé reste, ou non, après une mort sans `ABM_REMOVE` ;
 - l'écriture de la luminosité, à la valeur déjà en place.
