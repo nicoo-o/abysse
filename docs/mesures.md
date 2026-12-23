@@ -96,6 +96,9 @@ une fois, de 70 à 60 %, sur secteur et sans droit administrateur.
 - L'auteur a vu l'écran s'assombrir : la valeur annoncée par Windows change bien l'écran.
 - Non essayé : l'essai tué pendant la baisse, l'essai et le filet tués ensemble (la luminosité resterait basse, les
   touches du clavier la remontent), un passage secteur ou batterie pendant la baisse.
+- Après relecture, le filet réessaie maintenant pendant 60 s, et l'origine s'affiche avant la baisse. Ces nouveaux essais
+  n'ont pas été vus à l'œuvre : `--baisser` n'a pas été relancé depuis. Reste un cas : si WMI se bloque pendant le
+  retour, l'essai et le filet attendent sans fin.
 
 ## 2026-12-23 : souris au bord de l'écran, barre masquée, build 26300
 

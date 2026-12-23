@@ -41,6 +41,9 @@ const BAISSE: u8 = 10;
 const DUREE: Duration = Duration::from_secs(2);
 /// Délai laissé à l'écran pour annoncer la valeur écrite.
 const DELAI_RELECTURE: Duration = Duration::from_secs(1);
+/// Durée pendant laquelle le filet réessaie de rendre l'origine.
+const DELAI_FILET: Duration = Duration::from_secs(60);
+const PAUSE_FILET: Duration = Duration::from_secs(1);
 /// Délai laissé à WMI, en millisecondes.
 const DELAI_WMI: i32 = 5_000;
 
@@ -289,11 +292,19 @@ fn filet(origine: u8) -> Result<(), Box<dyn Error>> {
     let mut recu = String::new();
     // Une lecture en échec compte comme un essai disparu.
     let _ = std::io::stdin().read_to_string(&mut recu);
-    if recu.trim() != "rendu" {
-        ecrire(Some(origine))?;
-        attendre(origine)?;
+    if recu.trim() == "rendu" {
+        return Ok(());
     }
-    Ok(())
+    // L'écran peut être inactif un moment (capot fermé, Win+P) : un seul essai le laisserait assombri.
+    let depart = Instant::now();
+    loop {
+        let issue = ecrire(Some(origine)).and_then(|_| attendre(origine));
+        match issue {
+            Ok(_) => return Ok(()),
+            Err(e) if depart.elapsed() > DELAI_FILET => return Err(e),
+            Err(_) => sleep(PAUSE_FILET),
+        }
+    }
 }
 
 /// Baisse la luminosité, attend, puis rend l'origine.
@@ -319,6 +330,8 @@ fn baisser() -> Result<(), Box<dyn Error>> {
         .checked_sub(BAISSE)
         .filter(|cible| *cible >= BAISSE)
         .ok_or("luminosité déjà trop basse pour l'essai")?;
+    // Avant la baisse : si les deux processus meurent, l'auteur sait quelle valeur remettre.
+    println!("origine : {origine} %");
     // Détaché du terminal : un Ctrl+C ne l'arrête pas avec l'essai.
     let mut veilleur = Command::new(std::env::current_exe()?)
         .args(["--filet", &origine.to_string()])
@@ -341,10 +354,13 @@ fn baisser() -> Result<(), Box<dyn Error>> {
     // Ferme l'entrée du filet : sans « rendu », il rend l'origine.
     drop(entree);
     let fin = veilleur.wait()?;
-    essai?;
     if !fin.success() {
-        return Err(format!("filet : {fin}").into());
+        return Err(format!(
+            "{origine} % non confirmés, à remettre à la main (filet : {fin}, essai : {essai:?})"
+        )
+        .into());
     }
+    essai?;
     println!("relecture : {} %, origine {origine} %", valeur_sure()?);
     Ok(())
 }
