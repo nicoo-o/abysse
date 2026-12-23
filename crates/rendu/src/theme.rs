@@ -22,10 +22,18 @@ const DEFAUT: &str = include_str!("../themes/defaut.toml");
 
 /// Les quatre directions proposées à l'auteur : chacune n'est qu'un fichier de thème.
 const DIRECTIONS: [(&str, &str); 4] = [
-    ("points", include_str!("../themes/points.toml")),
-    ("verre", include_str!("../themes/verre.toml")),
-    ("profondeur", include_str!("../themes/profondeur.toml")),
-    ("relief", include_str!("../themes/relief.toml")),
+    ("goutte", include_str!("../themes/goutte.toml")),
+    ("matrice", include_str!("../themes/matrice.toml")),
+    ("bulles", include_str!("../themes/bulles.toml")),
+    ("fume", include_str!("../themes/fume.toml")),
+];
+/// Premier tour, gardé jusqu'à l'accord de l'auteur : plus dessiné, mais toujours lisible.
+#[cfg(test)]
+const PREMIER_TOUR: [(&str, &str); 4] = [
+    ("points", include_str!("../themes/goutte.toml")),
+    ("verre", include_str!("../themes/matrice.toml")),
+    ("profondeur", include_str!("../themes/bulles.toml")),
+    ("relief", include_str!("../themes/fume.toml")),
 ];
 /// Bien plus qu'un thème complet et commenté, en octets.
 const TAILLE_MAX: u64 = 64 * 1024;
@@ -50,6 +58,8 @@ pub struct Theme {
 pub struct Formes {
     pub rayon: f32,
     pub contour: f32,
+    pub ilots: bool,
+    pub bulles: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -65,6 +75,10 @@ pub struct Tailles {
     pub detachement: f32,
     pub point: f32,
     pub ombre: f32,
+    pub flou: f32,
+    pub bord: f32,
+    pub refraction: f32,
+    pub grille: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -91,6 +105,10 @@ pub struct Matiere {
     pub lueur: f32,
     pub ombre: f32,
     pub monochrome: f32,
+    pub reflet: f32,
+    pub dispersion: f32,
+    pub saturation: f32,
+    pub grille: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -250,6 +268,10 @@ impl Theme {
         borner("tailles.detachement", tailles.detachement, 0.0..=24.0)?;
         borner("tailles.point", tailles.point, 0.0..=4.0)?;
         borner("tailles.ombre", tailles.ombre, 0.0..=32.0)?;
+        borner("tailles.flou", tailles.flou, 0.0..=60.0)?;
+        borner("tailles.bord", tailles.bord, 0.0..=32.0)?;
+        borner("tailles.refraction", tailles.refraction, 0.0..=48.0)?;
+        borner("tailles.grille", tailles.grille, 0.0..=16.0)?;
         borner("polices.corps", polices.corps, 8.0..=48.0)?;
         borner("polices.graisse", polices.graisse, 100..=900)?;
         borner("durees.survol", durees.survol, 0..=1000)?;
@@ -260,6 +282,10 @@ impl Theme {
         borner("matiere.lueur", matiere.lueur, 0.0..=1.0)?;
         borner("matiere.ombre", matiere.ombre, 0.0..=1.0)?;
         borner("matiere.monochrome", matiere.monochrome, 0.0..=1.0)?;
+        borner("matiere.reflet", matiere.reflet, 0.0..=1.0)?;
+        borner("matiere.dispersion", matiere.dispersion, 0.0..=1.0)?;
+        borner("matiere.saturation", matiere.saturation, 0.0..=1.0)?;
+        borner("matiere.grille", matiere.grille, 0.0..=1.0)?;
         // Un nom de police non installée n'est pas une erreur : DirectWrite la remplace.
         let famille = &polices.famille;
         if famille.trim().is_empty()
@@ -404,7 +430,7 @@ pub(crate) mod tests {
 
     #[test]
     fn les_quatre_directions_sont_valides_et_differentes() {
-        for (nom, texte) in DIRECTIONS {
+        for (nom, texte) in DIRECTIONS.into_iter().chain(PREMIER_TOUR) {
             if let Err(erreur) = Theme::lire(texte) {
                 panic!("{nom} : {erreur}");
             }
@@ -469,7 +495,7 @@ pub(crate) mod tests {
         let dossier = Dossier::nouveau("incomplet");
         verifier_repli(&dossier, "", "formes");
         let cles = cles();
-        assert_eq!(cles.len(), 37);
+        assert_eq!(cles.len(), 47);
         for (section, cle) in cles {
             verifier_repli(&dossier, modifier(section, cle, ""), cle);
             let vide = modifier(section, cle, &format!("{cle} = []"));
@@ -501,12 +527,20 @@ pub(crate) mod tests {
             ("tailles", "detachement", ["-0.1", "24.1"]),
             ("tailles", "point", ["-0.1", "4.1"]),
             ("tailles", "ombre", ["-0.1", "32.1"]),
+            ("tailles", "flou", ["-0.1", "60.1"]),
+            ("tailles", "bord", ["-0.1", "32.1"]),
+            ("tailles", "refraction", ["-0.1", "48.1"]),
+            ("tailles", "grille", ["-0.1", "16.1"]),
             ("matiere", "opacite", ["-0.01", "1.01"]),
             ("matiere", "tuile", ["-0.01", "1.01"]),
             ("matiere", "filet", ["-0.01", "1.01"]),
             ("matiere", "lueur", ["-0.01", "1.01"]),
             ("matiere", "ombre", ["-0.01", "1.01"]),
             ("matiere", "monochrome", ["-0.01", "1.01"]),
+            ("matiere", "reflet", ["-0.01", "1.01"]),
+            ("matiere", "dispersion", ["-0.01", "1.01"]),
+            ("matiere", "saturation", ["-0.01", "1.01"]),
+            ("matiere", "grille", ["-0.01", "1.01"]),
         ] {
             for valeur in valeurs.into_iter().chain(["nan", "inf", "-inf", "1e300"]) {
                 let contenu = modifier(section, cle, &format!("{cle} = {valeur}"));

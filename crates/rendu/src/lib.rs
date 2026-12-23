@@ -19,3 +19,4 @@ pub mod maquette;
 pub mod photo;
 pub mod surface;
 pub mod theme;
+mod verre;

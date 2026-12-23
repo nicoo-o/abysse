@@ -1,0 +1,64 @@
+# Direction « Matrice » : une grille de points gravée dans le verre, des icônes d'une seule encre, une barre détachée.
+# La plus proche de Nothing ; la matière et la lumière du bord viennent de macOS.
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 26
+contour = 1
+ilots = false
+bulles = false
+
+[tailles]
+barre = 36
+icone = 48
+marge = 18
+ecart = 12
+temoin = 5
+temoin_actif = 20
+dessin = 34
+detachement = 10
+point = 3
+ombre = 14
+grille = 6
+flou = 8
+bord = 20
+refraction = 36
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 600
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.45
+tuile = 0
+filet = 0.3
+lueur = 0
+ombre = 0.28
+monochrome = 1
+grille = 0.12
+reflet = 0.85
+dispersion = 0.08
+saturation = 0.15
+
+[clair]
+fond = "#F2F2F2"
+teinte = "#FFFFFF"
+encre = "#0A0A0A"
+accent = "#D71921"
+tuile = "#FFFFFF"
+filet = "#FFFFFF"
+ombre = "#000000"
+
+[sombre]
+fond = "#141414"
+teinte = "#0A0A0A"
+encre = "#FFFFFF"
+accent = "#FF4B45"
+tuile = "#1E1E1E"
+filet = "#FFFFFF"
+ombre = "#000000"

@@ -12,8 +12,8 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT,
-    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_WORD_WRAPPING_NO_WRAP,
-    IDWriteFactory, IDWriteTextFormat,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TEXT_METRICS,
+    DWRITE_WORD_WRAPPING_NO_WRAP, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::core::{HSTRING, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
@@ -77,6 +77,9 @@ const HEURE: &str = "10:24";
 /// Diamètre d'un point des chiffres, en part de leur pas.
 const PLEIN: f32 = 0.8;
 
+/// Part du pas de la grille gravée couverte par un point.
+const GRAIN: f32 = 0.3;
+
 /// Identifiants des applications du dock, dans l'ordre où `Maquette` attend leurs icônes.
 pub fn identifiants() -> impl Iterator<Item = &'static str> {
     APPLICATIONS
@@ -94,13 +97,53 @@ pub fn taille_dock(tailles: &Tailles) -> (f32, f32) {
     )
 }
 
-/// Rayon des coins de la barre : nul quand elle est collée au bord de l'écran.
-pub fn rayon_barre(theme: &Theme) -> f32 {
-    if theme.tailles.detachement > 0.0 {
-        theme.formes.rayon.min(theme.tailles.barre / 2.0)
-    } else {
-        0.0
+/// Morceau de verre d'une surface, en DIP depuis le coin haut gauche de celle-ci.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Morceau {
+    pub cadre: D2D_RECT_F,
+    pub rayon: f32,
+}
+
+impl Morceau {
+    /// `rayon` se réduit à la moitié du plus petit côté : au-delà, le morceau est une gélule.
+    fn new(cadre: D2D_RECT_F, rayon: f32) -> Self {
+        let cote = (cadre.right - cadre.left).min(cadre.bottom - cadre.top);
+        Self {
+            cadre,
+            rayon: rayon.min(cote / 2.0),
+        }
     }
+
+    /// Dit si un point est dans la forme, à `marge` au moins de son contour.
+    fn contient(&self, x: f32, y: f32, marge: f32) -> bool {
+        let rayon = (self.rayon - marge).max(0.0);
+        let coeur = rentrer(&self.cadre, marge + rayon);
+        let ecart_x = (coeur.left - x).max(x - coeur.right).max(0.0);
+        let ecart_y = (coeur.top - y).max(y - coeur.bottom).max(0.0);
+        ecart_x.hypot(ecart_y) <= rayon
+    }
+}
+
+/// Rend les morceaux de verre du dock : un plateau, ou une bulle par application.
+pub fn morceaux_dock(theme: &Theme) -> Vec<Morceau> {
+    let tailles = &theme.tailles;
+    if theme.formes.bulles {
+        let pas = tailles.icone + tailles.ecart;
+        return (0_u8..)
+            .zip(&APPLICATIONS)
+            .map(|(rang, _)| {
+                let cadre = cadre_icone(tailles, f32::from(rang).mul_add(pas, tailles.ecart));
+                Morceau::new(cadre, theme.formes.rayon)
+            })
+            .collect();
+    }
+    let (right, bottom) = taille_dock(tailles);
+    let plateau = D2D_RECT_F {
+        right,
+        bottom,
+        ..Default::default()
+    };
+    vec![Morceau::new(plateau, theme.formes.rayon)]
 }
 
 fn cadre_icone(tailles: &Tailles, gauche: f32) -> D2D_RECT_F {
@@ -127,10 +170,9 @@ fn rentrer(cadre: &D2D_RECT_F, retrait: f32) -> D2D_RECT_F {
     }
 }
 
-/// Place le témoin d'une application au milieu de l'espace sous son icône.
-fn temoin(tailles: &Tailles, icone: &D2D_RECT_F, largeur: f32) -> D2D1_ROUNDED_RECT {
+/// Place le témoin d'une application sous le milieu de son icône, centré à cette hauteur.
+fn temoin(tailles: &Tailles, icone: &D2D_RECT_F, hauteur: f32, largeur: f32) -> D2D1_ROUNDED_RECT {
     let centre = f32::midpoint(icone.left, icone.right);
-    let hauteur = tailles.ecart.mul_add(0.5, icone.bottom);
     let rayon = tailles.temoin / 2.0;
     D2D1_ROUNDED_RECT {
         rect: D2D_RECT_F {
@@ -175,14 +217,16 @@ impl<'a> Maquette<'a> {
         let accent = pinceau(contexte, self.palette.accent, 1.0)?;
         let tuile = pinceau(contexte, self.palette.tuile, self.theme.matiere.tuile)?;
         let filet = pinceau(contexte, self.palette.filet, self.theme.matiere.filet)?;
-        let (largeur, hauteur) = taille_dock(tailles);
-        let bord = D2D_RECT_F {
-            right: largeur,
-            bottom: hauteur,
-            ..Default::default()
+        for morceau in morceaux_dock(self.theme) {
+            self.graver(contexte, &morceau)?;
+            self.tracer(contexte, &morceau.cadre, morceau.rayon, &filet);
+        }
+        // Une tuile suit l'arrondi de son plateau ; dans une bulle, elle en prend la forme entière.
+        let rayon = if formes.bulles {
+            formes.rayon
+        } else {
+            (formes.rayon - tailles.ecart).max(0.0)
         };
-        self.tracer(contexte, &bord, formes.rayon, &filet);
-        let rayon = (formes.rayon - tailles.ecart).max(0.0);
         let mut gauche = tailles.ecart;
         for (rang, application) in APPLICATIONS.iter().enumerate() {
             let cadre = cadre_icone(tailles, gauche);
@@ -216,9 +260,108 @@ impl<'a> Maquette<'a> {
                 Etat::Ouverte => (tailles.temoin, &encre),
                 Etat::Active => (tailles.temoin_actif, &accent),
             };
-            let marque = temoin(tailles, &cadre, largeur);
+            // Une bulle garde son témoin dans le verre, près de l'icône : plus bas, le rond se resserre.
+            let hauteur = if formes.bulles {
+                dessin.bottom + tailles.temoin
+            } else {
+                tailles.ecart.mul_add(0.5, cadre.bottom)
+            };
+            let marque = temoin(tailles, &cadre, hauteur, largeur);
             // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, la marque vit pendant l'appel.
             unsafe { contexte.FillRoundedRectangle(&raw const marque, couleur) };
+        }
+        Ok(())
+    }
+
+    /// Rend les morceaux de verre de la barre : un seul, ou deux îlots à la largeur de leur texte.
+    ///
+    /// `echelle` est le nombre de pixels par DIP : les bords des îlots tombent sur des pixels entiers.
+    pub fn morceaux_barre(&self, largeur: f32, echelle: f32) -> Result<Vec<Morceau>> {
+        let tailles = &self.theme.tailles;
+        // Collée au bord de l'écran, la barre n'a pas de coins ; un îlot en a toujours.
+        let rayon = if tailles.detachement > 0.0 || self.theme.formes.ilots {
+            self.theme.formes.rayon
+        } else {
+            0.0
+        };
+        let morceau = |left, right| {
+            let cadre = D2D_RECT_F {
+                left,
+                top: 0.0,
+                right,
+                bottom: tailles.barre,
+            };
+            Morceau::new(cadre, rayon)
+        };
+        if !self.theme.formes.ilots {
+            return Ok(vec![morceau(0.0, largeur)]);
+        }
+        let aligner = |position: f32| (position * echelle).round() / echelle;
+        let heure = if tailles.point > 0.0 {
+            let (_, colonnes) = chiffres::points(HEURE);
+            let points = f32::from(colonnes) * pas_entier(tailles.point, echelle);
+            self.mesurer(DATE)? + tailles.marge + points
+        } else {
+            self.mesurer(&format!("{DATE}  {HEURE}"))?
+        };
+        let mut morceaux = Vec::new();
+        if let Some(active) = APPLICATIONS.iter().find(|a| a.etat == Etat::Active) {
+            let nom = self.mesurer(active.nom)?;
+            morceaux.push(morceau(0.0, aligner(2.0_f32.mul_add(tailles.marge, nom))));
+        }
+        let gauche = aligner(2.0_f32.mul_add(-tailles.marge, largeur - heure));
+        morceaux.push(morceau(gauche, largeur));
+        Ok(morceaux)
+    }
+
+    /// Largeur d'un texte écrit dans la police du thème.
+    fn mesurer(&self, texte: &str) -> Result<f32> {
+        let format = self.format(DWRITE_TEXT_ALIGNMENT_LEADING)?;
+        let texte: Vec<u16> = texte.encode_utf16().collect();
+        // SAFETY: texte et format vivent pendant l'appel ; sans retour à la ligne, la largeur maximale ne joue pas.
+        let trace = unsafe { self.ecriture.CreateTextLayout(&texte, &format, 0.0, 0.0) }?;
+        let mut mesures = DWRITE_TEXT_METRICS::default();
+        // SAFETY: la sortie est une structure locale valide.
+        unsafe { trace.GetMetrics(&raw mut mesures) }?;
+        Ok(mesures.widthIncludingTrailingWhitespace)
+    }
+
+    /// Grave dans un morceau de verre une grille de points de la couleur du texte.
+    fn graver(&self, contexte: &ID2D1DeviceContext, morceau: &Morceau) -> Result<()> {
+        let (pas, opacite) = (self.theme.tailles.grille, self.theme.matiere.grille);
+        if pas <= 0.0 || opacite <= 0.0 {
+            return Ok(());
+        }
+        let encre = pinceau(contexte, self.palette.encre, opacite)?;
+        let echelle = facteur(contexte);
+        let pas = pas_entier(pas, echelle);
+        // Le rayon suit le pas, et la grille se centre : elle s'arrête à la même distance des deux bords.
+        let rayon = pas * GRAIN / 2.0;
+        let cadre = &morceau.cadre;
+        let rangees = |debut: f32, fin: f32| {
+            let nombre = ((fin - debut) / pas).floor();
+            let depart = (nombre - 1.0)
+                .mul_add(-pas, fin - debut)
+                .mul_add(0.5, debut);
+            let depart = (depart * echelle).round() / echelle;
+            (0_u16..)
+                .map(f32::from)
+                .take_while(move |rang| *rang < nombre)
+                .map(move |rang| rang.mul_add(pas, depart))
+        };
+        for y in rangees(cadre.top, cadre.bottom) {
+            for x in rangees(cadre.left, cadre.right) {
+                if !morceau.contient(x, y, pas / 2.0) {
+                    continue;
+                }
+                let grain = D2D1_ELLIPSE {
+                    point: Vector2 { X: x, Y: y },
+                    radiusX: rayon,
+                    radiusY: rayon,
+                };
+                // SAFETY: le contexte est entre `BeginDraw` et `EndDraw`, le grain vit pendant l'appel.
+                unsafe { contexte.FillEllipse(&raw const grain, &encre) };
+            }
         }
         Ok(())
     }
@@ -228,13 +371,14 @@ impl<'a> Maquette<'a> {
         let tailles = &self.theme.tailles;
         let encre = pinceau(contexte, self.palette.encre, 1.0)?;
         let filet = pinceau(contexte, self.palette.filet, self.theme.matiere.filet)?;
-        if tailles.detachement > 0.0 {
-            let bord = D2D_RECT_F {
-                right: largeur,
-                bottom: tailles.barre,
-                ..Default::default()
-            };
-            self.tracer(contexte, &bord, rayon_barre(self.theme), &filet);
+        let morceaux = self.morceaux_barre(largeur, facteur(contexte))?;
+        for morceau in &morceaux {
+            self.graver(contexte, morceau)?;
+        }
+        if tailles.detachement > 0.0 || self.theme.formes.ilots {
+            for morceau in &morceaux {
+                self.tracer(contexte, &morceau.cadre, morceau.rayon, &filet);
+            }
         } else {
             let trait_bas = D2D_RECT_F {
                 left: 0.0,
@@ -275,11 +419,8 @@ impl<'a> Maquette<'a> {
         droite: f32,
         encre: &ID2D1SolidColorBrush,
     ) -> f32 {
-        let mut transformation = Matrix3x2::default();
-        // SAFETY: la sortie est une matrice locale valide.
-        unsafe { contexte.GetTransform(&raw mut transformation) };
-        let echelle = transformation.M11;
-        let pas = (self.theme.tailles.point * echelle).round().max(1.0) / echelle;
+        let echelle = facteur(contexte);
+        let pas = pas_entier(self.theme.tailles.point, echelle);
         let (allumes, colonnes) = chiffres::points(HEURE);
         let aligner = |position: f32| (position * echelle).round() / echelle;
         let gauche = aligner(f32::from(colonnes).mul_add(-pas, droite));
@@ -389,6 +530,19 @@ impl<'a> Maquette<'a> {
     }
 }
 
+/// Nombre de pixels par DIP du dessin en cours.
+fn facteur(contexte: &ID2D1DeviceContext) -> f32 {
+    let mut transformation = Matrix3x2::default();
+    // SAFETY: la sortie est une matrice locale valide.
+    unsafe { contexte.GetTransform(&raw mut transformation) };
+    transformation.M11
+}
+
+/// Arrondit un pas de points à un nombre entier de pixels, sans jamais l'annuler.
+fn pas_entier(pas: f32, echelle: f32) -> f32 {
+    (pas * echelle).round().max(1.0) / echelle
+}
+
 const fn arrondi(rect: D2D_RECT_F, rayon: f32) -> D2D1_ROUNDED_RECT {
     D2D1_ROUNDED_RECT {
         rect,
@@ -467,6 +621,10 @@ mod tests {
         detachement: 0.0,
         point: 0.0,
         ombre: 0.0,
+        flou: 0.0,
+        bord: 0.0,
+        refraction: 0.0,
+        grille: 0.0,
     };
 
     #[test]
@@ -480,13 +638,40 @@ mod tests {
     #[test]
     fn le_temoin_est_centre_sous_l_icone() {
         let icone = cadre_icone(&TAILLES, 8.0);
-        let rond = temoin(&TAILLES, &icone, TAILLES.temoin);
+        let rond = temoin(&TAILLES, &icone, 52.0, TAILLES.temoin);
         assert_eq!((rond.rect.left, rond.rect.right), (26.0, 30.0));
         assert_eq!((rond.rect.top, rond.rect.bottom), (50.0, 54.0));
         assert_eq!((rond.radiusX, rond.radiusY), (2.0, 2.0));
-        let pastille = temoin(&TAILLES, &icone, TAILLES.temoin_actif);
+        let pastille = temoin(&TAILLES, &icone, 52.0, TAILLES.temoin_actif);
         assert_eq!((pastille.rect.left, pastille.rect.right), (21.0, 35.0));
         assert_eq!((pastille.radiusX, pastille.radiusY), (2.0, 2.0));
+    }
+
+    #[test]
+    fn un_morceau_trop_arrondi_devient_une_gelule() {
+        let cadre = D2D_RECT_F {
+            right: 100.0,
+            bottom: 40.0,
+            ..Default::default()
+        };
+        let gelule = Morceau::new(cadre, 64.0);
+        assert_eq!(gelule.rayon, 20.0);
+        assert!(gelule.contient(50.0, 5.0, 4.0));
+        assert!(!gelule.contient(50.0, 3.0, 4.0));
+        assert!(gelule.contient(6.0, 20.0, 4.0));
+        assert!(!gelule.contient(5.0, 5.0, 0.0));
+    }
+
+    #[test]
+    fn les_bulles_couvrent_chaque_icone() {
+        let mut theme = Theme::defaut();
+        assert_eq!(morceaux_dock(&theme).len(), 1);
+        theme.formes.bulles = true;
+        let bulles = morceaux_dock(&theme);
+        assert_eq!(bulles.len(), APPLICATIONS.len());
+        let (largeur, _) = taille_dock(&theme.tailles);
+        let derniere = bulles.last().map(|bulle| bulle.cadre.right);
+        assert_eq!(derniere, Some(largeur - theme.tailles.ecart));
     }
 
     #[test]

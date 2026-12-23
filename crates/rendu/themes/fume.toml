@@ -1,0 +1,64 @@
+# Direction « Fumé » : un verre noir dans les deux modes, une barre détachée, une tuile de verre par icône.
+# Le noir, le blanc et le rouge de Nothing ; la profondeur et le bord brillant de macOS.
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 30
+contour = 1
+ilots = false
+bulles = false
+
+[tailles]
+barre = 36
+icone = 52
+marge = 16
+ecart = 12
+temoin = 5
+temoin_actif = 18
+dessin = 32
+detachement = 6
+point = 3
+ombre = 14
+grille = 0
+flou = 10
+bord = 24
+refraction = 44
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 600
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.58
+tuile = 0.45
+filet = 0.2
+lueur = 0
+ombre = 0.35
+monochrome = 1
+grille = 0
+reflet = 0.8
+dispersion = 0.1
+saturation = 0.4
+
+[clair]
+fond = "#17181A"
+teinte = "#0B0C0E"
+encre = "#FFFFFF"
+accent = "#FF3B35"
+tuile = "#26282C"
+filet = "#FFFFFF"
+ombre = "#000000"
+
+[sombre]
+fond = "#0E0F10"
+teinte = "#050506"
+encre = "#FFFFFF"
+accent = "#FF3B35"
+tuile = "#1C1D20"
+filet = "#FFFFFF"
+ombre = "#000000"

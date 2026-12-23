@@ -38,9 +38,10 @@ use crate::apparence::Apparence;
 use crate::fenetre::Echelle;
 use crate::gpu::Gpu;
 use crate::icones::Icone;
-use crate::maquette::{Maquette, identifiants, rayon_barre, taille_dock};
+use crate::maquette::{Maquette, Morceau, identifiants, morceaux_dock, taille_dock};
 use crate::surface::peindre;
 use crate::theme::{Couleur, Palette, Theme};
+use crate::verre::{self, Fond, Forme, Lentille};
 
 /// Fond d'écran de Windows, lu sur place.
 const FOND: &str = r"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
@@ -48,8 +49,6 @@ const ECRAN: D2D_SIZE_U = D2D_SIZE_U {
     width: 1920,
     height: 1080,
 };
-/// Écart type, en DIP, du flou qui imite celui de Windows. Ce n'est pas un réglage d'Abysse : à l'écran, Windows décide.
-const FLOU: f32 = 30.0;
 /// `WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT`.
 const FORMAT_REFUSE: HRESULT = HRESULT(0x8898_2F80_u32.cast_signed());
 
@@ -217,30 +216,64 @@ fn composer(
         x: (largeur - cadre_dock.Width) / 2,
         y: hauteur - cadre_dock.Height - echelle.px(theme.tailles.ecart),
     };
-    let surfaces = [
-        (&barre, place_barre, cadre_barre, rayon_barre(theme)),
-        (&dock, place_dock, cadre_dock, theme.formes.rayon),
-    ]
-    .map(|(contenu, place, cadre, rayon)| (contenu, place, cadre, rayon * echelle.facteur()));
+    let facteur = echelle.facteur();
+    let morceaux_barre = maquette.morceaux_barre(echelle.dip(cadre_barre.Width), facteur)?;
+    let verres: Vec<Forme> = morceaux_barre
+        .iter()
+        .map(|morceau| forme(place_barre, morceau, facteur))
+        .chain(
+            morceaux_dock(theme)
+                .iter()
+                .map(|morceau| forme(place_dock, morceau, facteur)),
+        )
+        .collect();
 
     let net = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
     rendre(contexte, &net, |c| etaler(c, papier, taille))?;
     let flou = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
+    let etendue_flou = theme.tailles.flou * facteur;
     rendre(contexte, &flou, |c| {
-        flouter(c, &net, FLOU * echelle.facteur())
+        if etendue_flou > 0.0 {
+            flouter(c, &net, etendue_flou)?;
+        } else {
+            poser(c, &net, POINT::default(), taille_signee(taille));
+        }
+        Ok(())
     })?;
+    let fond = lire_pixels(contexte, &flou, taille)?;
+    let fond = Fond {
+        pixels: &fond,
+        largeur,
+        hauteur,
+    };
+    let bord = theme.tailles.bord * facteur;
+    let lentille = Lentille {
+        bord,
+        refraction: theme.tailles.refraction * facteur,
+        dispersion: theme.matiere.dispersion,
+        saturation: theme.matiere.saturation,
+    };
+    let vu = televerser(contexte, taille, &verre::refracter(fond, &verres, lentille))?;
+    let lumiere = verre::eclairer(
+        (largeur, hauteur),
+        &verres,
+        theme.matiere.reflet,
+        theme.formes.contour * facteur,
+        bord,
+    );
+    let lumiere = televerser(contexte, taille, &lumiere)?;
 
     // L'ombre descend de la moitié de son étendue, comme sous une lumière venue du haut.
-    let etendue = echelle.facteur() * theme.tailles.ombre;
+    let etendue = facteur * theme.tailles.ombre;
     let ombre = image(contexte, taille, D2D1_BITMAP_OPTIONS_TARGET)?;
     rendre(contexte, &ombre, |c| {
         let brosse = brosse(c, palette.ombre.composition(theme.matiere.ombre))?;
-        for (_, place, cadre, rayon) in surfaces {
-            let place = POINT {
-                y: place.y + echelle.px(theme.tailles.ombre / 2.0),
-                ..place
+        for verre in &verres {
+            let descendu = Forme {
+                y: verre.y + echelle.px(theme.tailles.ombre / 2.0),
+                ..*verre
             };
-            remplir(c, place, cadre, rayon, &brosse);
+            remplir(c, &descendu, &brosse);
         }
         Ok(())
     })?;
@@ -252,13 +285,17 @@ fn composer(
             flouter(c, &ombre, etendue)?;
         }
         // SAFETY: image vivante ; propriétés par défaut.
-        let verre = unsafe { c.CreateBitmapBrush(&flou, None, None) }?.cast::<ID2D1Brush>()?;
+        let matiere = unsafe { c.CreateBitmapBrush(&vu, None, None) }?.cast::<ID2D1Brush>()?;
+        // SAFETY: idem.
+        let reflet = unsafe { c.CreateBitmapBrush(&lumiere, None, None) }?.cast::<ID2D1Brush>()?;
         let teinte = brosse(c, theme.fond(&apparence).teinte)?;
-        for (contenu, place, cadre, rayon) in surfaces {
-            remplir(c, place, cadre, rayon, &verre);
-            remplir(c, place, cadre, rayon, &teinte);
-            poser(c, contenu, place, cadre);
+        for verre in &verres {
+            for couche in [&matiere, &teinte, &reflet] {
+                remplir(c, verre, couche);
+            }
         }
+        poser(c, &barre, place_barre, cadre_barre);
+        poser(c, &dock, place_dock, cadre_dock);
         Ok(())
     })?;
     lire_pixels(contexte, &ecran, taille)
@@ -346,6 +383,12 @@ fn etaler(contexte: &ID2D1DeviceContext, papier: &ID2D1Bitmap1, taille: D2D_SIZE
     // SAFETY: image vivante.
     let source = couvrir(unsafe { papier.GetPixelSize() }, taille);
     let cadre = rectangle(POINT::default(), taille_signee(taille));
+    let noir = D2D1_COLOR_F {
+        a: 1.0,
+        ..Default::default()
+    };
+    // SAFETY: `noir` vit pendant l'appel ; sans lui, un fond transparent laisserait voir le net sous le flou.
+    unsafe { contexte.Clear(Some(&raw const noir)) };
     // SAFETY: les deux rectangles vivent pendant l'appel ; le contexte dessine.
     unsafe {
         contexte.DrawBitmap(
@@ -413,18 +456,50 @@ fn flouter(contexte: &ID2D1DeviceContext, source: &ID2D1Bitmap1, ecart_type: f32
     Ok(())
 }
 
-/// Remplit un cadre aux coins arrondis. Une brosse d'image reste calée sur l'écran entier.
-fn remplir(
+/// Place un morceau de verre sur l'écran, en pixels entiers.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "mesures d'écran, bien en deçà des bornes de i32"
+)]
+fn forme(place: POINT, morceau: &Morceau, facteur: f32) -> Forme {
+    let px = |dip: f32| (dip * facteur).round() as i32;
+    let cadre = &morceau.cadre;
+    Forme {
+        x: place.x + px(cadre.left),
+        y: place.y + px(cadre.top),
+        largeur: px(cadre.right) - px(cadre.left),
+        hauteur: px(cadre.bottom) - px(cadre.top),
+        rayon: morceau.rayon * facteur,
+    }
+}
+
+/// Met sur la carte une image calculée ici, une ligne après l'autre en `0xAARRVVBB` prémultiplié.
+fn televerser(
     contexte: &ID2D1DeviceContext,
-    place: POINT,
-    cadre: SizeInt32,
-    rayon: f32,
-    brosse: &ID2D1Brush,
-) {
+    taille: D2D_SIZE_U,
+    pixels: &[u32],
+) -> Result<ID2D1Bitmap1> {
+    assert_eq!(pixels.len(), taille.width as usize * taille.height as usize);
+    let image = image(contexte, taille, D2D1_BITMAP_OPTIONS_NONE)?;
+    // SAFETY: `pixels` tient `height` lignes de `width` pixels de quatre octets, vérifié au-dessus.
+    unsafe { image.CopyFromMemory(None, pixels.as_ptr().cast(), taille.width * 4) }?;
+    Ok(image)
+}
+
+/// Remplit un cadre aux coins arrondis. Une brosse d'image reste calée sur l'écran entier.
+fn remplir(contexte: &ID2D1DeviceContext, forme: &Forme, brosse: &ID2D1Brush) {
+    let place = POINT {
+        x: forme.x,
+        y: forme.y,
+    };
+    let cadre = SizeInt32 {
+        Width: forme.largeur,
+        Height: forme.hauteur,
+    };
     let forme = D2D1_ROUNDED_RECT {
         rect: rectangle(place, cadre),
-        radiusX: rayon,
-        radiusY: rayon,
+        radiusX: forme.rayon,
+        radiusY: forme.rayon,
     };
     // SAFETY: `forme` vit pendant l'appel ; le contexte dessine.
     unsafe { contexte.FillRoundedRectangle(&raw const forme, brosse) };

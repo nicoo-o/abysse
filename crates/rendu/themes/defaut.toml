@@ -9,6 +9,8 @@
 [formes]
 rayon = 12          # coins d'une surface, 0 à 64
 contour = 1         # épaisseur des traits, 0 à 4
+ilots = false       # true : la barre se sépare en deux morceaux, à la largeur de leur texte
+bulles = false      # true : chaque application du dock a son propre morceau de verre
 
 [tailles]
 barre = 32          # hauteur de la barre, 24 à 96
@@ -21,6 +23,11 @@ dessin = 32         # côté de l'image dans sa case `icone`, 16 à 128
 detachement = 0     # entre la barre et les bords de l'écran, 0 à 24 : 0, barre collée sur toute la largeur
 point = 0           # pas des chiffres en points, 0 à 4 : 0, heure écrite dans la police
 ombre = 0           # écart type du flou de l'ombre des surfaces, 0 à 32
+grille = 0          # pas des points gravés dans le verre, 0 à 16 : 0, verre lisse
+# Les trois mesures suivantes ne valent que dans les images d'essai : à l'écran, Windows décide du flou.
+flou = 30           # écart type du flou derrière les surfaces, 0 à 60
+bord = 0            # largeur de la bande où le verre se courbe, 0 à 32
+refraction = 0      # décalage du fond au ras du contour, 0 à 48 : 0, verre plat
 
 [polices]
 famille = "Segoe UI Variable Text"
@@ -38,6 +45,11 @@ filet = 0.15        # des traits, 0 à 1
 lueur = 0           # de la lueur derrière l'icône active, 0 à 1
 ombre = 0           # de l'ombre des surfaces, 0 à 1
 monochrome = 0      # 0 : icônes en couleurs, 1 : icônes ramenées à l'encre et à la tuile
+grille = 0          # des points gravés, 0 à 1
+# Images d'essai seulement, comme `flou` :
+reflet = 0          # de la lumière qui suit le contour, 0 à 1
+dispersion = 0      # écart entre le rouge et le bleu, en part de `refraction`, 0 à 1
+saturation = 0      # couleur ajoutée à celle du fond, 0 à 1
 
 [clair]
 fond = "#F3F3F3"    # sans flou

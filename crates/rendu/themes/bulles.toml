@@ -1,0 +1,64 @@
+# Direction « Bulles » : pas de plateau, une bulle de verre ronde par application, et deux îlots en haut.
+# Les ronds de Nothing, la matière et les icônes en couleurs de macOS.
+# Sens et bornes de chaque clé : voir defaut.toml.
+
+[formes]
+rayon = 64
+contour = 1
+ilots = true
+bulles = true
+
+[tailles]
+barre = 36
+icone = 68
+marge = 16
+ecart = 10
+temoin = 5
+temoin_actif = 14
+dessin = 36
+detachement = 10
+point = 3
+ombre = 12
+grille = 0
+flou = 3
+bord = 22
+refraction = 28
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14
+graisse = 600
+
+[durees]
+survol = 120
+apparition = 240
+
+[matiere]
+opacite = 0.2
+tuile = 0
+filet = 0.25
+lueur = 0
+ombre = 0.3
+monochrome = 0
+grille = 0
+reflet = 1
+dispersion = 0.1
+saturation = 0.15
+
+[clair]
+fond = "#F5F7FA"
+teinte = "#FFFFFF"
+encre = "#0B0D10"
+accent = "#D71921"
+tuile = "#FFFFFF"
+filet = "#FFFFFF"
+ombre = "#000000"
+
+[sombre]
+fond = "#1B1D21"
+teinte = "#0C0E12"
+encre = "#FFFFFF"
+accent = "#FF4B45"
+tuile = "#24272C"
+filet = "#FFFFFF"
+ombre = "#000000"

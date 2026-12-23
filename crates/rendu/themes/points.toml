@@ -5,6 +5,8 @@
 [formes]
 rayon = 20
 contour = 1
+ilots = false
+bulles = false
 
 [tailles]
 barre = 36
@@ -17,6 +19,10 @@ dessin = 38
 detachement = 0
 point = 3
 ombre = 0
+grille = 0
+flou = 30
+bord = 0
+refraction = 0
 
 [polices]
 famille = "Cascadia Mono"
@@ -34,6 +40,10 @@ filet = 0.16
 lueur = 0
 ombre = 0
 monochrome = 1
+grille = 0
+reflet = 0
+dispersion = 0
+saturation = 0
 
 [clair]
 fond = "#F4F4F2"

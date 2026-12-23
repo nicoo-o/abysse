@@ -21,8 +21,11 @@
   par celui par défaut au moindre défaut. L'exemple `socle` s'en sert ; `abysse` ne le charge pas encore.
 - Phase 2, point 4 fait : `abysse --photo <dossier> [--fond <image>]` écrit quatre images du dock et de la barre d'exemple,
   identiques octet pour octet d'un passage à l'autre. Il ne touche à rien de Windows.
-- Phase 2, point 5 : les quatre directions sont dessinées en clair et en sombre
-  (`abysse --photo <dossier> --directions`, 16 images). `regard` n'y trouve ni coupure ni flou.
+- Phase 2, point 5 : après un premier tour de quatre directions, l'auteur demande du **liquid glass partout**. Quatre
+  nouvelles directions, toutes dans cette matière, sont dessinées en clair et en sombre
+  (`abysse --photo <dossier> --directions`, 16 images).
+- **Non prouvé** : la déformation du fond au bord du verre n'existe que sur les images. À l'écran, seul le flou
+  l'est (`CreateHostBackdropBrush`). Un essai doit le dire avant le point 6.
 - **Suite : l'auteur choisit une direction ou un mélange**, puis phase 2, point 6. Aucun essai ne la bloque ; ceux qui
   restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
   nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
@@ -36,7 +39,8 @@
 | Code | Tout de zéro, rien repris de Muelle ; Muelle+ n'est pas touché |
 | Premières surfaces | Dock en bas, puis barre fine en haut |
 | Profondeur | Par paliers : de l'extérieur, puis une DLL dans Explorer, puis des fenêtres choisies |
-| Style | Identité Abysse, mélange de Nothing et de macOS, trouvée par essais visuels |
+| Style | Identité Abysse, vrai mélange de Nothing et de macOS, trouvée par essais visuels |
+| Matière | Liquid glass sur toutes les directions |
 | Panneaux | Ceux de Windows d'abord, puis les nôtres : son, calendrier, batterie, réseau, Bluetooth |
 | Touche Windows | Lanceur Abysse après le dock, éteint par défaut |
 | Diffusion | Pour l'auteur, mais publiable |
@@ -131,7 +135,8 @@ Nouvelle crate `crates/rendu` (`abysse-rendu`) :
 | `src/maquette.rs` | Dock et barre à partir de données d'exemple ; passera dans `dock` et `barre` ensuite |
 | `src/icones.rs` | Icône d'application (`IShellItemImageFactory`) |
 | `src/photo.rs` | Rendu hors écran et PNG |
-| `themes/*.toml` | `points`, `verre`, `profondeur`, `relief`, puis `defaut` |
+| `src/verre.rs` | Liquid glass des images : déformation, couleurs séparées et lumière du bord ; calcul pur |
+| `themes/*.toml` | `goutte`, `matrice`, `bulles`, `fume` ; premier tour `points`, `verre`, `profondeur`, `relief` ; `defaut` |
 
 À réutiliser : `Evenement`, `Verrou` et `Guetteur` (`attente.rs`), `Contexte` (`contexte.rs`), `journal::noter`, et le modèle
 de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
@@ -176,8 +181,9 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    d'applications livrées avec Windows ; un glyphe neutre remplace une icône introuvable. `regard` contrôle coupures,
    contraste et netteté avant l'envoi.
    - *Fini quand* l'auteur a reçu les images. **Arrêt : il choisit une direction ou un mélange.**
-   - **Images prêtes, choix attendu.** Une direction est un fichier `themes/{points,verre,profondeur,relief}.toml` ; le
-     code est le même pour toutes, donc un mélange ne change que des valeurs. Images
+   - **Images prêtes, choix attendu.** Second jeu, en liquid glass. Une direction est un fichier
+     `themes/{goutte,matrice,bulles,fume}.toml` ; le code est le même pour toutes, donc un mélange ne change que des
+     valeurs. Les quatre fichiers du premier tour restent jusqu'à l'accord de l'auteur, sans être dessinés. Images
      `<direction>-{clair,sombre}.png` à 100 %, et `-detail.png` : le même écran composé à 300 %.
    - `src/icones.rs` lit les icônes par le Shell (`shell:AppsFolder`), `src/chiffres.rs` porte l'heure en points.
    - Les icônes viennent de Windows : au tout premier passage, leurs pixels ont différé d'une unité sur 255 au plus ;
@@ -198,12 +204,15 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
 
 Les points 1 et 2 repassent en mode plan s'ils résistent à deux essais.
 
+Toutes en liquid glass : fond peu flouté, déformé au bord, liseré de lumière en haut à gauche. Le rouge marque
+l'application active, l'heure est en points.
+
 | Direction | Idée |
 |---|---|
-| Points | Noir et blanc, heure en matrice de points, une touche de rouge |
-| Verre | Dock en verre dépoli à la macOS ; les points seulement pour les chiffres et les témoins |
-| Profondeur | Bleu nuit presque noir, traits fins, lueur froide sur l'élément actif |
-| Relief | Surfaces mates et claires, ombres courtes, icônes monochromes |
+| Goutte | Dock en gélule presque transparente, icônes en couleurs, barre coupée en deux îlots ; la plus macOS |
+| Matrice | Grille de points gravée dans le verre, icônes d'une seule encre, barre pleine largeur ; la plus Nothing |
+| Bulles | Pas de plateau : une bulle de verre par application, deux îlots en haut |
+| Fumé | Verre noir en clair comme en sombre, une tuile par icône, icônes d'une seule encre |
 
 Les chiffres en points sont dessinés par notre code : aucune police de Nothing ni image d'Apple n'est reprise.
 
