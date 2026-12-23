@@ -32,10 +32,12 @@
 - **Reste ouvert** : au repos, 0 verre dessiné, mais la capture réveille le programme quand autre chose bouge à l'écran
   (2,4 et 5,7 % d'un cœur mesurés, pour un objectif de 0,1 %). À régler avant d'allumer l'option pour la vraie barre.
 - **À décider par l'auteur** : l'accord pour supprimer les thèmes non retenus.
-- Phase 2, point 7 codé, **durées à valider par l'auteur** : `abysse --demonstration` enchaîne les mouvements du dock et
+- Phase 2, point 7 fait, **durées validées par l'auteur** : `abysse --demonstration` enchaîne les mouvements du dock et
   de la barre factices avec Ctrl+Alt+Maj+F10. La vraie barre n'est pas masquée.
-- **Suite : l'auteur essaie la démonstration, survol à la souris compris, puis point 8.** Les autres essais qui restent
-  sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la
+- Phase 2, point 8 fait : au repos, le fil d'interface ne se réveille pas et le processeur reste sous 0,1 % d'un cœur
+  (`docs/mesures.md`). La mesure a révélé un plantage à la fermeture, corrigé et gardé par un test.
+- **Suite : phase 3, le dock.** Le survol de la démonstration à la souris reste à essayer par l'auteur. Les autres essais
+  qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la
   vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
@@ -115,7 +117,7 @@ Plan détaillé validé le 2026-12-23. Rien ici ne touche à la barre de Windows
 |---|---|
 | Fenêtre | `WS_POPUP`, `WS_EX_NOACTIVATE`, `WS_EX_TOOLWINDOW`, `WS_EX_NOREDIRECTIONBITMAP` |
 | Chaîne | D3D11 (matériel, sinon WARP) → Direct2D → `CompositionDrawingSurface` → `DesktopWindowTarget` |
-| Fil | Un seul fil d'interface, STA, avec `DispatcherQueue`, sur la boucle existante de `Guetteur` |
+| Fil | Un seul fil d'interface avec `DispatcherQueue`, sur la boucle existante de `Guetteur`. COM reste ouvert jusqu'à la fin (`garder_com`) ; le fil n'a pas d'appartement STA à lui |
 | DPI | `SetProcessDpiAwarenessContext` (par moniteur v2), première ligne de `main` ; mesures du thème en DIP |
 | Fond | Flou, sinon couleur unie du thème si transparence coupée, économie d'énergie ou contraste élevé |
 | Vrai verre | Option éteinte par défaut : `Windows.Graphics.Capture` puis effets Direct2D ; flou de Windows en repli |
@@ -220,9 +222,9 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
    secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.
    - *Fini quand* l'auteur valide les durées, puis elles vont dans le thème.
-   - **Codé, à valider** (`crates/rendu/src/demonstration.rs`). Ctrl+Alt+Maj+F10 joue le mouvement suivant : apparition,
+   - **Fait** (`crates/rendu/src/demonstration.rs`). Ctrl+Alt+Maj+F10 joue le mouvement suivant : apparition,
      survol, lancement, ouverture, fermeture, fin du survol, disparition, puis de nouveau l'apparition. Ctrl+Alt+Maj+F11 ferme.
-   - Durées proposées, dans `[durees]` de `defaut.toml`, à essayer par `theme.toml` : survol 120 ms, apparition 240,
+   - Durées validées par l'auteur, dans `[durees]` de `defaut.toml` : survol 120 ms, apparition 240,
      lancement 320, ouverture 240, fermeture 160.
    - Choix : un seul rebond par lancement, un clic ne fait rien, pas de vrai verre ni d'ombre. Animations coupées dans
      Windows : les changements sont immédiats et le rebond disparaît.
@@ -234,6 +236,10 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - Non vérifié : le survol à la souris, le changement d'écran, d'échelle ou de zone de travail pendant la démonstration,
      des icônes réellement lentes, une vraie perte de carte, les animations coupées dans les vrais réglages de Windows (seulement dans les tests).
 8. **Clôture** : `tools/mesure-repos.ps1`, relecture `rust-reviewer`, corrections, état à jour ici.
+   - **Fait.** Résultats dans `docs/mesures.md`.
+   - Corrigé : plantage à la fermeture. Le fil qui charge les icônes fermait COM le dernier, et Windows déchargeait des DLL
+     encore utilisées par nos abonnements. `garder_com` retient COM ; `crates/rendu/tests/appartement.rs` plante sans lui.
+   - Corrigé : `--quitter` lancé pendant le démarrage pouvait se perdre ; il répète maintenant sa demande.
 
 Les points 1 et 2 repassent en mode plan s'ils résistent à deux essais.
 
@@ -283,6 +289,9 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
    À reprendre du socle (relecture du 2026-12-23), avant que le dock tourne en permanence :
    - passé au rendu logiciel, il y reste : retenter la carte sur `WM_DISPLAYCHANGE` ou `RegisterAdaptersChangedEvent` ;
    - un changement de résolution ou de zone de travail ne signale pas encore `changement` ;
+   - les marges vides des fenêtres du dock et de la barre semblent prendre les clics (lu dans le code, à confirmer à la
+     souris) : ajuster la fenêtre au dessin ou lui donner une région ;
+   - le glisser-déposer et certains menus du Shell demandent un fil STA, que le fil d'interface n'est pas ;
    - `Atelier::fermer` compile avec une fenêtre ou une surface encore vivante : seul un commentaire l'interdit.
 8. **Miniatures** des fenêtres au survol.
 
@@ -334,7 +343,7 @@ chaque phase ; `regard` compare les PNG de la phase 2.
   placement selon l'écran, thème, réglages abîmés).
 - **Sécurité** : `tools/essai-retour.ps1` repasse avant chaque commit qui touche à la barre Windows.
 - **Visuel** : mode photo, comparé avant et après ; captures sans souris pour le reste.
-- **Repos** : `tools/mesure-repos.ps1`, 60 secondes sans rien toucher. Objectif : aucune image dessinée et processeur
+- **Repos** : `tools/mesure-repos.ps1`, 40 secondes mesurées, une minute en tout, sans rien toucher. Objectif : aucune image dessinée et processeur
   sous 0,1 %. La mémoire est notée dans `docs/mesures.md`.
 - **Pour l'auteur, à la souris** : survol, clic droit, glisser pour réordonner, miniatures. La liste précise est donnée à la
   fin de chaque phase.

@@ -32,7 +32,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::{
-    CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
+    CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
 };
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::{
@@ -513,7 +513,7 @@ fn main() -> Resultat<()> {
     let options = DispatcherQueueOptions {
         dwSize: size_of::<DispatcherQueueOptions>() as u32,
         threadType: DQTYPE_THREAD_CURRENT,
-        apartmentType: DQTAT_COM_STA,
+        apartmentType: DQTAT_COM_NONE,
     };
     // SAFETY: `options` est complète ; ce fil n'a pas encore de file ni d'appartement COM.
     let file = unsafe { CreateDispatcherQueueController(options) }?;

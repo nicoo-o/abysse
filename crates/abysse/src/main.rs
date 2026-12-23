@@ -18,6 +18,8 @@ use abysse_systeme::filet::{Filet, Retour, SansEtat};
 use abysse_systeme::{build_windows, est_windows_11};
 
 const FERMETURE_MS: u32 = 10_000;
+/// Entre deux demandes de fermeture.
+const RAPPEL_MS: u32 = 500;
 
 const USAGE: &str = "Usage : abysse [--masquer-barre | --demonstration | --quitter | --photo <dossier> [--directions] [--fond <image>]]";
 
@@ -82,9 +84,14 @@ fn quitter() -> Result<(), Box<dyn Error>> {
         println!("Abysse ne tourne pas.");
         return Ok(());
     }
-    Evenement::signaler_existant(&contexte.nom_objet("quitter"))?;
-    instance
-        .prendre(FERMETURE_MS)
+    // Abysse efface ce signal en démarrant : une seule demande pourrait se perdre à ce moment-là.
+    let demande = contexte.nom_objet("quitter");
+    (0..FERMETURE_MS / RAPPEL_MS)
+        .find_map(|_| {
+            // Le plus souvent, un échec veut dire que l'événement n'existe pas encore.
+            let _ = Evenement::signaler_existant(&demande);
+            instance.prendre(RAPPEL_MS)
+        })
         .ok_or("Abysse ne répond pas : utiliser le raccourci de secours")?;
     println!("Abysse est fermé.");
     Ok(())

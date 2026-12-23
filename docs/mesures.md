@@ -263,9 +263,28 @@ tous réussis : normal, `clair`, `sombre uni`, `contraste`, `economie`, `echelle
 - Lancement : l'icône monte de 24 pixels vers 110 ms et revient vers 331 ms. Fin du survol : l'essentiel du trajet est
   fait en 80 ms sur 120, la courbe part vite. Relevés faits sur des captures répétées.
 
+## 2026-12-23 : Abysse au repos, build 26300
+
+`tools/mesure-repos.ps1`, release, dock et barre de démonstration affichés, 40 s.
+
+| Mesure | Résultat |
+|---|---|
+| Processeur, cinq passages, en cycles | 0,068 à 0,072 % d'un cœur, pour un objectif de 0,1 % |
+| Fil d'interface | 0 réveil, 0 cycle |
+| Mémoire privée | 73 à 74 Mo |
+| Fermeture par `--quitter` | code 0 à chaque passage |
+- Le fil le plus actif, environ 70 réveils par seconde, appartient au pilote graphique NVIDIA (`nvwgf2umx.dll`), pas à
+  notre code. Un seul fil fait environ 95 % des cycles, sans doute celui-là. Les autres ne se réveillent presque pas.
+- **Piège** : le temps processeur de Windows avance par pas de 15,6 ms. Sur 40 s, le même programme donnait 0,039, 0,078
+  ou 0,117 %, donc parfois un échec. Le script compte maintenant en cycles, avec un fil occupé comme étalon.
+- Quand la souris passe sur le dock, le fil d'interface se réveille : le script le voit et demande de refaire la mesure.
+- **Piège** : `CoUninitialize` sur le dernier fil qui tient COM décharge les DLL des objets WinRT encore vivants. Le
+  plantage (0xC0000005 dans `Windows.UI.dll`) n'arrivait qu'à la fermeture, et pas à chaque fois. Épingler ces DLL n'a pas
+  suffi ; `CoIncrementMTAUsage`, appelé une fois, oui.
+
 ## Reste à mesurer, sans bloquer la suite
 
-- le survol du dock de démonstration à la souris, et l'avis de l'auteur sur les durées ;
+- le survol du dock de démonstration à la souris ;
 - un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;
 - l'espace réservé par un Abysse figé : à la phase 3, qui réserve le premier espace ;
 - le délai de 2,4 s ci-dessus : à réduire quand le dock et la barre d'Abysse seront là.

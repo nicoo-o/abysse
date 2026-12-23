@@ -2,17 +2,18 @@
 
 use std::cell::Cell;
 use std::os::windows::io::AsHandle;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use abysse_systeme::attente::{Evenement, Guetteur, Reveil};
 use windows::System::DispatcherQueueController;
 use windows::UI::Composition::{CompositionGraphicsDevice, Compositor};
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::Win32::System::WinRT::Composition::{
     ICompositionGraphicsDeviceInterop, ICompositorInterop,
 };
 use windows::Win32::System::WinRT::{
-    CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
+    CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
 };
 use windows::core::{Interface, Result};
 use windows_future::AsyncActionCompletedHandler;
@@ -21,6 +22,23 @@ use crate::gpu::Gpu;
 
 /// Délai laissé à la file pour s'arrêter.
 const ARRET_MAXIMAL: Duration = Duration::from_secs(2);
+
+/// Garde COM ouvert jusqu'à la fin du programme. À appeler avant de créer un objet WinRT que l'on garde.
+///
+/// Sinon le fil d'interface emprunte COM au premier fil qui l'ouvre. Quand ce fil le ferme, Windows décharge les DLL
+/// de nos objets encore vivants, et s'en servir plante le programme.
+///
+/// # Errors
+/// Windows refuse d'ouvrir COM.
+pub(crate) fn garder_com() -> Result<()> {
+    static OUVERT: OnceLock<Result<()>> = OnceLock::new();
+    OUVERT
+        .get_or_init(|| {
+            // SAFETY: appel sans condition. Le jeton rendu est abandonné exprès : COM ne se referme jamais.
+            unsafe { CoIncrementMTAUsage() }.map(|_| ())
+        })
+        .clone()
+}
 
 /// Atelier du fil d'interface. Un seul par fil ; il ne change pas de fil.
 ///
@@ -37,13 +55,14 @@ impl Atelier {
     /// Prépare ce fil au dessin. Le rendu passe par le processeur si `logiciel`.
     ///
     /// # Errors
-    /// Le fil a déjà une file ou un autre modèle COM, ou les périphériques sont refusés.
+    /// Le fil a déjà une file, ou COM ou les périphériques sont refusés.
     pub fn creer(logiciel: bool) -> Result<Self> {
+        garder_com()?;
         let gpu = Gpu::creer(logiciel)?;
         let options = DispatcherQueueOptions {
             dwSize: size_of::<DispatcherQueueOptions>() as u32,
             threadType: DQTYPE_THREAD_CURRENT,
-            apartmentType: DQTAT_COM_STA,
+            apartmentType: DQTAT_COM_NONE,
         };
         // SAFETY: `options` est complète ; Windows refuse de lui-même un fil qui a déjà une file.
         let file = unsafe { CreateDispatcherQueueController(options) }?;

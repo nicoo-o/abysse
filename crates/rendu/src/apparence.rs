@@ -17,6 +17,8 @@ use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
 use windows::core::{PCWSTR, Result, w};
 
+use crate::atelier::garder_com;
+
 /// Ce que Windows demande à l'affichage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Apparence {
@@ -152,6 +154,7 @@ impl Veilleur {
     /// # Errors
     /// Windows refuse un abonnement.
     pub fn creer(changement: Arc<Evenement>) -> Result<Self> {
+        garder_com()?;
         let reglages = UISettings::new()?;
         let abonner = |jeton, retirer| Abonnement {
             reglages: reglages.clone(),
