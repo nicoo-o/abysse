@@ -106,9 +106,21 @@ bord bas, puis un clic à la place du bouton Démarrer et d'une icône.
 - Masquée 33 s d'après le journal, puis rendue par `abysse-garde --rendre` pendant qu'Abysse tournait encore : Abysse
   s'est arrêté, et l'état relu est `vue=Visible etat=1 fichier=non`.
 
-## Reste à mesurer, après accord
+## 2026-12-23 : Explorer redémarré, barre masquée, build 26300
 
-- le redémarrage d'Explorer pendant le masquage : la barre recréée doit être masquée à nouveau, puis rendue.
+`tools/essai-explorer.ps1 -Redemarrer`, une seule fois, origine 1. Le script arrête l'Explorer qui possède la barre.
+
+- Windows a relancé Explorer seul : une nouvelle barre existe après 1,4 s.
+- Abysse l'a masquée à nouveau 3,9 s après l'arrêt. Elle a donc été visible par moments pendant environ 2,4 s.
+- Elle est restée masquée 10 s, puis a été rendue : `vue=Visible etat=1 fichier=non`, plus aucun processus d'Abysse.
+- Le journal ne montre aucun refus : le délai ne vient pas de la pause de 3 s entre deux essais. Cause non mesurée : soit
+  `TaskbarCreated` arrive tard, soit Explorer répond lentement pendant son démarrage.
+
+## Reste à mesurer, sans bloquer la suite
+
+- un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;
+- l'espace réservé par un Abysse figé : à la phase 3, qui réserve le premier espace ;
+- le délai de 2,4 s ci-dessus : à réduire quand le dock et la barre d'Abysse seront là.
 
 ## Limites connues
 
