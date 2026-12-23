@@ -22,6 +22,8 @@ version = "0.1.0"
 dependencies = [
  "abysse-systeme",
  "windows",
+ "windows-future",
+ "windows-numerics",
 ]
 
 [[package]]

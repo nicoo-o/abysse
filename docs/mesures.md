@@ -142,6 +142,29 @@ voisins des bandes noires et blanches. « Écart » : différence de couleur ent
 - Non essayé : transparence coupée, économie d'énergie, contraste élevé, contenu qui bouge derrière, second écran, coût
   en processeur et en carte graphique, un autre build de Windows.
 
+## 2026-12-23 : socle de rendu, build 26300
+
+`cargo run -p abysse-rendu --example socle` : une fenêtre du socle devant une mire, capturée, puis capturée de nouveau
+après une recréation forcée des périphériques (signal de `Gpu::perte`, même chemin qu'une vraie perte). Huit passages,
+tous réussis : normal, `clair`, `sombre uni`, `contraste`, `economie`, `echelle=100`, `echelle=175`, `logiciel` (WARP).
+
+| Mesure | Résultat |
+|---|---|
+| Traits d'un pixel, écart au noir et blanc | 0 sur 255 à 100 et 150 %, 1 à 175 % |
+| Pixels changés par la recréation, hors du témoin | 0 |
+| Images dessinées par la recréation | 2, une par surface |
+| Images dessinées pendant 2 s au repos | 0 |
+
+- **Piège** : avec `SetDpi`, Direct2D cale le texte sur les DIP et non sur les pixels. Composition place la surface
+  ailleurs après une recréation, et le même texte devenait plus ou moins net (3168 pixels changés). L'échelle passe donc
+  par la transformation, à 96 DPI. Un test sans écran le garde : `le_texte_ne_depend_pas_de_la_place_de_la_surface`.
+- `Guetteur::attendre` relançait son délai à chaque message reçu : 1,14 s mesurées pour 100 ms demandées sous un message
+  toutes les 10 ms. Il compte maintenant jusqu'à une échéance fixe ; `essai-retour.ps1` repasse sur la fausse barre (12 sur
+  12). La vraie barre n'a pas été rejouée depuis.
+- Les états sont forcés dans l'exemple, à 150 % réels : aucun vrai réglage de Windows n'a été basculé.
+- Non vérifié : une vraie perte de carte (`dxcap -forcetdr` touche tout le poste), un vrai changement d'échelle ou
+  d'écran, un vrai passage en contraste élevé, transparence coupée ou économie d'énergie.
+
 ## Reste à mesurer, sans bloquer la suite
 
 - un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;

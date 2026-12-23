@@ -14,7 +14,10 @@
   (70, 60, puis 70 %, baisse vue par l'auteur) : `docs/mesures.md`.
 - Phase 2, point 1 fait : une fenêtre jamais active obtient bien le flou de ce qui est derrière elle, avec
   `CreateHostBackdropBrush` (`docs/mesures.md`).
-- **Suite : phase 2, point 2** (socle de rendu). Elle ne touche pas à la barre de Windows et aucun essai ne la
+- Phase 2, point 2 fait : le socle (`crates/rendu`) affiche une fenêtre nette et la redessine au pixel près après une
+  recréation forcée des périphériques, huit passages sur huit (`--example socle`, `docs/mesures.md`). L'exécutable
+  `abysse` ne s'en sert pas encore. Une vraie perte de carte et de vrais changements de réglages restent non vérifiés.
+- **Suite : phase 2, point 3** (thème). Elle ne touche pas à la barre de Windows et aucun essai ne la
   bloque ; ceux qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
   nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -98,7 +101,7 @@ Plan détaillé validé le 2026-12-23. Rien ici ne touche à la barre de Windows
 | Fond | Flou, sinon couleur unie du thème si transparence coupée, économie d'énergie ou contraste élevé |
 | Texte | DirectWrite, anticrénelage en niveaux de gris (fond transparent) |
 | Mouvements | Animations Composition seulement ; aucun si Windows les coupe |
-| Dépendance nouvelle | `toml` 1, avec les seules features de lecture. Les PNG passent par WIC |
+| Dépendances nouvelles | `windows-future` et `windows-numerics` (types déjà tirés par `windows`) ; `toml` 1, avec les seules features de lecture. Les PNG passent par WIC |
 
 - **Réveils** : perte de carte (`RegisterDeviceRemovedEvent`), clair ou sombre (`RegNotifyChangeKeyValue`, lecture seule),
   transparence et animations (`UISettings`) signalent un `Evenement` passé à `Guetteur::attendre`. Aucune minuterie.
@@ -114,8 +117,9 @@ Nouvelle crate `crates/rendu` (`abysse-rendu`) :
 | `src/theme.rs` | Structures, lecture, bornes, repli ; logique pure |
 | `src/apparence.rs` | Clair ou sombre (`SystemUsesLightTheme`), transparence, animations, contraste |
 | `src/gpu.rs` | Périphériques D3D11, Direct2D, DirectWrite ; recréation après une perte |
+| `src/atelier.rs` | Compositeur, file du fil d'interface et périphériques ; recréation, compteur d'images, arrêt |
 | `src/fenetre.rs` | Fenêtre sans bordure, DPI, cible Composition |
-| `src/surface.rs` | `BeginDraw` et `EndDraw`, décalage, effacement, `SetDpi`, compteur d'images |
+| `src/surface.rs` | `BeginDraw` et `EndDraw`, décalage, effacement, échelle |
 | `src/fond.rs` | Flou ou uni, découpe arrondie |
 | `src/chiffres.rs` | Chiffres en matrice de points ; logique pure |
 | `src/maquette.rs` | Dock et barre à partir de données d'exemple ; passera dans `dock` et `barre` ensuite |
@@ -141,6 +145,10 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
 2. **Socle** : `gpu`, `fenetre`, `surface`, `fond`, `apparence`.
    - *Fini quand* une fenêtre d'exemple s'affiche nette à l'échelle du poste et survit à une recréation forcée des
      périphériques. Une vraie perte (`dxcap -forcetdr`) touche tout le poste : pas d'essai, noté non vérifié.
+   - **Fait.** L'échelle passe par la transformation et non par `SetDpi`, qui rendait le texte plus ou moins net selon la
+     place de la surface (`docs/mesures.md`).
+   - Après une perte, refaire tailles **et** dessins : elle a pu interrompre un changement de taille. Des pertes
+     rapprochées passent au rendu logiciel après 3 recréations, puis `Atelier::recreer` rend une erreur après 6.
 3. **Thème** : sections `formes`, `tailles`, `polices`, `durees`, `matiere`, puis `clair` et `sombre`. `defaut.toml` est
    intégré à l'exécutable ; `%LOCALAPPDATA%\Abysse\theme.toml` le remplace s'il existe. Aucune valeur visuelle ailleurs.
    - *Fini quand* un fichier absent, abîmé, incomplet ou hors bornes rend le thème par défaut avec une ligne au journal,
@@ -178,7 +186,8 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
 
 - Composition : la boucle de messages est obligatoire ; à la fin, `ShutdownQueueAsync`, puis pomper les messages.
 - `BeginDraw` : un seul à la fois par périphérique graphique. Le contenu de départ est indéfini : tout effacer. Appliquer
-  le décalage reçu et appeler `SetDpi`. Pas d'`EndDraw` si `BeginDraw` a échoué.
+  le décalage reçu, avec l'échelle dans la transformation (`SetDpi`, conseillé par la page, est écarté au point 2).
+  Pas d'`EndDraw` si `BeginDraw` a échoué.
 - Perte de carte : recréer le périphérique, `SetRenderingDevice`, puis redessiner toutes les surfaces.
 - `DWMSBT_TRANSIENTWINDOW` demande le build 22621 ; son matériau devient uni quand la fenêtre est inactive.
 - Icônes : `GetImage` hors du fil d'interface, puis `DeleteObject`. Alpha prémultiplié et accès par AUMID : à essayer.
@@ -204,6 +213,10 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
    les animations.
 6. **Place** : le dock réserve son espace et passe derrière une application en plein écran.
 7. **Remplacement** : l'option « masquer la barre Windows » se branche ici, éteinte par défaut.
+   À reprendre du socle (relecture du 2026-12-23), avant que le dock tourne en permanence :
+   - passé au rendu logiciel, il y reste : retenter la carte sur `WM_DISPLAYCHANGE` ou `RegisterAdaptersChangedEvent` ;
+   - un changement de résolution ou de zone de travail ne signale pas encore `changement` ;
+   - `Atelier::fermer` compile avec une fenêtre ou une surface encore vivante : seul un commentaire l'interdit.
 8. **Miniatures** des fenêtres au survol.
 
 **Terminé quand** : une journée d'usage avec la barre Windows masquée se passe sans perte de fenêtre ni de barre.

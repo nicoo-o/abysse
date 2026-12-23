@@ -1,3 +1,16 @@
-//! Rendu d'Abysse : Direct2D, Composition, thème et mode photo.
+//! Rendu d'Abysse : Direct2D dans des surfaces de Composition, une fenêtre par surface de Windows.
 //!
-//! Vide pour l'instant : seul l'essai du fond existe, dans `examples/fonds.rs`.
+//! Un seul fil d'interface tient tout. Il dort dans `Guetteur::attendre` et ne redessine que sur un signal :
+//!
+//! - `Gpu::perte` : `Atelier::recreer`, puis redessiner **toutes** les surfaces ;
+//! - le « changement » passé à `Fenetre` et à `Veilleur`, ou `Veilleur::registre` : relire l'échelle et l'apparence,
+//!   puis replacer et redessiner ce qui en dépend.
+//!
+//! Tailles et positions des surfaces : pixels physiques. Dessin : DIP. Aucune valeur visuelle n'est choisie ici.
+
+pub mod apparence;
+pub mod atelier;
+pub mod fenetre;
+pub mod fond;
+pub mod gpu;
+pub mod surface;

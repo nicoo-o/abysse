@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::os::windows::io::{AsHandle, AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
     HANDLE, HWND, LPARAM, LRESULT, WAIT_ABANDONED_0, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -37,7 +38,7 @@ fn brut(handle: BorrowedHandle<'_>) -> HANDLE {
     HANDLE(handle.as_raw_handle())
 }
 
-/// Événement nommé, qui reste signalé jusqu'à `effacer`.
+/// Événement, nommé ou non, qui reste signalé jusqu'à `effacer`.
 pub struct Evenement(OwnedHandle);
 
 impl Evenement {
@@ -48,6 +49,16 @@ impl Evenement {
     pub fn creer(nom: &HSTRING) -> Result<Self> {
         // SAFETY: le nom est une chaîne terminée par un zéro ; la sécurité par défaut est celle de l'utilisateur.
         let handle = unsafe { CreateEventW(None, true, false, nom) }?;
+        Ok(Self(posseder(handle)))
+    }
+
+    /// Crée un événement sans nom, propre à ce processus.
+    ///
+    /// # Errors
+    /// Windows refuse la création.
+    pub fn anonyme() -> Result<Self> {
+        // SAFETY: aucun nom ; la sécurité par défaut est celle de l'utilisateur.
+        let handle = unsafe { CreateEventW(None, true, false, None) }?;
         Ok(Self(posseder(handle)))
     }
 
@@ -221,12 +232,17 @@ impl Guetteur {
         unsafe { RegisterHotKey(Some(self.hwnd), ID_RACCOURCI, touches, VK_F11.0.into()) }
     }
 
-    /// Dort jusqu'au prochain événement utile, en laissant passer les messages de la fenêtre.
+    /// Dort jusqu'au prochain événement utile, en laissant passer les messages des fenêtres de ce fil.
+    ///
+    /// Ces messages ne repoussent pas la fin du délai.
     ///
     /// # Errors
     /// L'attente est impossible (handle fermé).
     pub fn attendre(&self, objets: &[BorrowedHandle<'_>], delai_ms: Option<u32>) -> Result<Reveil> {
         let handles: Vec<HANDLE> = objets.iter().map(|&o| brut(o)).collect();
+        let fin = delai_ms
+            .filter(|ms| *ms != INFINITE)
+            .map(|ms| Instant::now() + Duration::from_millis(ms.into()));
         loop {
             vider_messages();
             if RACCOURCI_FRAPPE.take() {
@@ -235,14 +251,14 @@ impl Guetteur {
             if BARRE_CREEE.take() {
                 return Ok(Reveil::BarreCreee);
             }
+            let reste = fin.map_or(INFINITE, |fin| {
+                // Arrondi au-dessus, pour ne pas se réveiller avant la fin.
+                let micros = fin.saturating_duration_since(Instant::now()).as_micros();
+                u32::try_from(micros.div_ceil(1000)).unwrap_or(INFINITE)
+            });
             // SAFETY: les handles restent ouverts pendant l'attente, garanti par leur emprunt.
             let issue = unsafe {
-                MsgWaitForMultipleObjectsEx(
-                    Some(&handles),
-                    delai_ms.unwrap_or(INFINITE),
-                    QS_ALLINPUT,
-                    MWMO_INPUTAVAILABLE,
-                )
+                MsgWaitForMultipleObjectsEx(Some(&handles), reste, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
             };
             if issue == WAIT_FAILED {
                 return Err(Error::from_thread());
@@ -253,6 +269,10 @@ impl Guetteur {
             let rang = issue.0.wrapping_sub(WAIT_OBJECT_0.0) as usize;
             if rang < handles.len() {
                 return Ok(Reveil::Objet(rang));
+            }
+            // Un message est arrivé. Passé le délai, il attendra l'appel suivant.
+            if reste == 0 {
+                return Ok(Reveil::Delai);
             }
         }
     }
@@ -310,12 +330,20 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SendMessageW, WM_NULL};
 
     use super::*;
 
     fn nom(objet: &str) -> HSTRING {
         HSTRING::from(format!(r"Local\Abysse-test-{}-{objet}", std::process::id()))
+    }
+
+    #[test]
+    fn un_evenement_anonyme_ne_se_partage_pas() {
+        let (a, b) = (Evenement::anonyme().unwrap(), Evenement::anonyme().unwrap());
+        a.signaler().unwrap();
+        assert!(a.est_signale());
+        assert!(!b.est_signale());
     }
 
     #[test]
@@ -382,5 +410,25 @@ mod tests {
         assert_eq!(finies.get(), 0, "fermeture annulée");
         envoyer(WM_ENDSESSION, 1);
         assert_eq!(finies.get(), 1);
+    }
+
+    #[test]
+    fn des_messages_rapproches_ne_repoussent_pas_le_delai() {
+        let guetteur = Guetteur::creer(Rc::new(|| {})).unwrap();
+        let fenetre = guetteur.hwnd.0 as isize;
+        let messages = std::thread::spawn(move || {
+            for _ in 0..100 {
+                let hwnd = HWND(fenetre as *mut _);
+                // SAFETY: message sans effet ni pointeur ; Windows refuse de lui-même une fenêtre détruite.
+                let _ = unsafe { PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0)) };
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let depart = Instant::now();
+        assert_eq!(guetteur.attendre(&[], Some(100)).unwrap(), Reveil::Delai);
+        let duree = depart.elapsed();
+        messages.join().unwrap();
+        assert!(duree >= Duration::from_millis(100), "{duree:?}");
+        assert!(duree < Duration::from_millis(700), "{duree:?}");
     }
 }
