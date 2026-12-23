@@ -17,7 +17,7 @@ use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETHIGHCONTRAST, SystemParametersInfoW};
 use windows::core::{PCWSTR, Result, w};
 
-use crate::atelier::garder_com;
+use abysse_systeme::com::garder_com;
 
 /// Ce que Windows demande à l'affichage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -36,9 +36,9 @@
   de la barre factices avec Ctrl+Alt+Maj+F10. La vraie barre n'est pas masquée.
 - Phase 2, point 8 fait : au repos, le fil d'interface ne se réveille pas et le processeur reste sous 0,1 % d'un cœur
   (`docs/mesures.md`). La mesure a révélé un plantage à la fermeture, corrigé et gardé par un test.
-- **Suite : phase 3, le dock.** Le survol de la démonstration à la souris reste à essayer par l'auteur. Les autres essais
-  qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la
-  vraie barre ou un nouveau redémarrage d'Explorer se redemande.
+- **Suite : phase 3, point 2 (affichage du dock).** Le point 1 est fait. Les essais qui restent sont
+  dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie
+  barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -220,7 +220,7 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - Les thèmes non retenus restent jusqu'à l'accord de l'auteur.
 7. **Mouvements** : `abysse --demonstration` montre dock et barre factices, jamais actifs, au-dessus du bureau :
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de
-   secours, ou seule après 60 s. Le vrai survol à la souris reste à essayer par l'auteur.
+   secours, ou seule après 60 s. Le survol à la souris est validé par l'auteur.
    - *Fini quand* l'auteur valide les durées, puis elles vont dans le thème.
    - **Fait** (`crates/rendu/src/demonstration.rs`). Ctrl+Alt+Maj+F10 joue le mouvement suivant : apparition,
      survol, lancement, ouverture, fermeture, fin du survol, disparition, puis de nouveau l'apparition. Ctrl+Alt+Maj+F11 ferme.
@@ -233,7 +233,7 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - Relu par `rust-reviewer`. Corrigé : fenêtres cachées une fois sorties de l'écran (elles prenaient encore les clics),
      zone de travail suivie, survol relu à chaque mouvement, icônes trop lentes remplacées après 5 s, arrêt prioritaire.
    - Connu : sélectionner du texte dans la console bloque la démonstration tant que la sélection dure.
-   - Non vérifié : le survol à la souris, le changement d'écran, d'échelle ou de zone de travail pendant la démonstration,
+   - Non vérifié : le changement d'écran, d'échelle ou de zone de travail pendant la démonstration,
      des icônes réellement lentes, une vraie perte de carte, les animations coupées dans les vrais réglages de Windows (seulement dans les tests).
 8. **Clôture** : `tools/mesure-repos.ps1`, relecture `rust-reviewer`, corrections, état à jour ici.
    - **Fait.** Résultats dans `docs/mesures.md`.
@@ -278,6 +278,18 @@ Les chiffres en points sont dessinés par notre code : aucune police de Nothing 
 
 1. **Fenêtres** : liste des applications ouvertes et regroupement par application (AUMID, sinon chemin de l'exécutable).
    Les fenêtres masquées par Windows et celles des autres bureaux virtuels sont filtrées.
+   - **Fait** (`crates/systeme/src/fenetres.rs`), pas encore branché dans `abysse` : rien ne s'affiche. `Suivi::lire` rend
+     les applications ; son signal se lève quand la liste a pu changer, sans minuterie. À essayer avec
+     `cargo run -p abysse-systeme --example identite_fenetres -- 30`.
+   - Règle : visible, non masquée, sans propriétaire ni style accessoire ; `WS_EX_APPWINDOW` force la place. Ordre
+     d'arrivée, gardé quand une fenêtre se cache puis revient. Processus refusé par Windows : regroupé par numéro.
+   - Corrigé après relecture par `rust-reviewer` et essai : fenêtre retirée de la barre par son programme (propriété
+     non documentée `ITaskList_Deleted`, sans effet si absente), fenêtre au dessin suspendu qui disparaissait pour de bon,
+     surfaces de Windows (`Windows.UI.Core.CoreWindow`) écartées.
+   - Limite : un changement de style, de propriétaire ou d'AUMID, et un retrait de la barre, ne lèvent pas le signal ; ils
+     sont vus à la lecture suivante. Si Windows refuse la liste, `lire` rend l'erreur et le signal reste baissé.
+   - Durée d'une lecture dans `docs/mesures.md` : si le dock saccade à l'ouverture d'une fenêtre, garder les identités.
+   - Non vérifié : fenêtre figée visible (`Ghost`), bascule de bureau au clavier, menu Démarrer, recherche et émojis ouverts.
 2. **Affichage** : icônes nettes, point sous les applications ouvertes, applications épinglées, corbeille.
 3. **Actions** : lancer, activer, réduire, choisir entre plusieurs fenêtres, menu du clic droit (épingler, fermer).
    Applications du Store comprises.

@@ -15,8 +15,8 @@ Trois lectures seules, lancées sans droit administrateur ni paquet MSIX.
 
 - **Identité** : il faut deux lectures. Deux fenêtres la portent elles-mêmes (`SHGetPropertyStoreForWindow`) ; pour la
   troisième, un programme en paquet, cette lecture est vide et l'identité vient du processus
-  (`GetApplicationUserModelId`). Échantillon petit : l'Explorateur, une application UWP (`ApplicationFrameHost`) et un
-  programme sans aucune identité restent à voir en phase 3, qui prévoit déjà le repli sur le chemin de l'exécutable.
+  (`GetApplicationUserModelId`). L'Explorateur, une application UWP et des programmes sans identité ont été vus en
+  phase 3 : voir « applications ouvertes » plus bas.
 - **Musique** : l'état est lu, le titre aussi, mais l'artiste et la pochette étaient absents de cette session de
   navigateur. L'affichage devra s'en passer. La capacité `globalMediaControl` citée par la documentation n'a pas été
   nécessaire.
@@ -284,10 +284,28 @@ tous réussis : normal, `clair`, `sombre uni`, `contraste`, `economie`, `echelle
 
 ## Reste à mesurer, sans bloquer la suite
 
-- le survol du dock de démonstration à la souris ;
 - un programme en plein écran et un masquage de plusieurs heures : à voir à l'usage, avec le dock ;
 - l'espace réservé par un Abysse figé : à la phase 3, qui réserve le premier espace ;
 - le délai de 2,4 s ci-dessus : à réduire quand le dock et la barre d'Abysse seront là.
+
+## 2026-12-23 : applications ouvertes (phase 3, point 1)
+
+`cargo run -p abysse-systeme --example identite_fenetres -- 30`, build 26300, fenêtres d'essai hors de l'écran.
+
+| Essai | Résultat |
+|---|---|
+| Explorateur, Calculatrice (UWP) ouverts puis fermés | apparaissent puis disparaissent ; la Calculatrice par son AUMID, l'Explorateur par son exécutable |
+| Trois fenêtres d'un même programme | une application, 1, 2, 3, puis 2 et 1 fenêtres |
+| Fenêtre déplacée sur l'autre bureau virtuel, puis ramenée | masquée par le Shell (`DWMWA_CLOAKED` = 2), sort de la liste, puis revient |
+| Programme tué | sa fenêtre sort de la liste |
+| Fenêtre retirée de la barre (`ITaskbarList::DeleteTab`), puis remise | sort à la lecture suivante, puis revient |
+| Fenêtre au dessin suspendu (`WM_SETREDRAW`) | reste dans la liste ; elle disparaissait avant la correction |
+| Programme figé, fenêtre hors de l'écran | lecture en 1,48 ms, aucune attente ; aucune fenêtre `Ghost` observée |
+
+- Durée d'une lecture en release : 13 à 16 ms la première fois, puis 1,5 à 3 ms après une fermeture et 4 à 8 ms juste
+  après une ouverture (10 relectures). Une série précédente, plus calme, donnait 1,1 à 1,8 ms : l'écart n'est pas expliqué.
+- Non vérifié : fenêtre figée visible, bascule de bureau au clavier (Ctrl+Win+flèches), menu Démarrer, recherche et
+  panneau des émojis ouverts pendant le suivi.
 
 ## Limites connues
 

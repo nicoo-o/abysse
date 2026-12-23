@@ -2,13 +2,13 @@
 
 use std::cell::Cell;
 use std::os::windows::io::AsHandle;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use abysse_systeme::attente::{Evenement, Guetteur, Reveil};
+use abysse_systeme::com::garder_com;
 use windows::System::DispatcherQueueController;
 use windows::UI::Composition::{CompositionGraphicsDevice, Compositor};
-use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::Win32::System::WinRT::Composition::{
     ICompositionGraphicsDeviceInterop, ICompositorInterop,
 };
@@ -22,23 +22,6 @@ use crate::gpu::Gpu;
 
 /// Délai laissé à la file pour s'arrêter.
 const ARRET_MAXIMAL: Duration = Duration::from_secs(2);
-
-/// Garde COM ouvert jusqu'à la fin du programme. À appeler avant de créer un objet WinRT que l'on garde.
-///
-/// Sinon le fil d'interface emprunte COM au premier fil qui l'ouvre. Quand ce fil le ferme, Windows décharge les DLL
-/// de nos objets encore vivants, et s'en servir plante le programme.
-///
-/// # Errors
-/// Windows refuse d'ouvrir COM.
-pub(crate) fn garder_com() -> Result<()> {
-    static OUVERT: OnceLock<Result<()>> = OnceLock::new();
-    OUVERT
-        .get_or_init(|| {
-            // SAFETY: appel sans condition. Le jeton rendu est abandonné exprès : COM ne se referme jamais.
-            unsafe { CoIncrementMTAUsage() }.map(|_| ())
-        })
-        .clone()
-}
 
 /// Atelier du fil d'interface. Un seul par fil ; il ne change pas de fil.
 ///

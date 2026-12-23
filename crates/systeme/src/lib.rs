@@ -2,10 +2,12 @@
 
 pub mod attente;
 pub mod barre;
+pub mod com;
 pub mod contexte;
 #[cfg(test)]
 mod essai;
 pub mod etat;
+pub mod fenetres;
 pub mod filet;
 pub mod journal;
 pub mod processus;
