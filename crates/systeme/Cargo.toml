@@ -1,0 +1,11 @@
+[package]
+name = "abysse-systeme"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+windows = { workspace = true, features = ["Wdk_System_SystemServices", "Win32_System_SystemInformation"] }
+
+[lints]
+workspace = true

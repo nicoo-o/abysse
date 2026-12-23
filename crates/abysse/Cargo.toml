@@ -1,0 +1,11 @@
+[package]
+name = "abysse"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+abysse-systeme.workspace = true
+
+[lints]
+workspace = true

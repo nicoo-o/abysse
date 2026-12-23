@@ -1,0 +1,35 @@
+# Projets de référence
+
+Lus le 22 et le 23 décembre 2026.
+
+| Projet | Licence | Ce qu'on peut en prendre |
+|---|---|---|
+| [Muelle](https://github.com/crafter-station/Muelle) `a0e6a9c` | MIT | idées et pièges seulement (choix de l'auteur : tout de zéro) |
+| [WacOS](https://github.com/renzyxreal/WacOS) `9faf475` | source visible, tous droits réservés | idées seulement |
+| [glass-dock](https://github.com/Nixouuu/glass-dock) `51fe421` | source non publiée | idées visuelles et parcours d'usage |
+
+## Ce qu'ils apportent
+
+- **Muelle** (environ 140 000 lignes de Rust) : séparation en crates (`config`, `core`, `hook`, `search`, `shell`,
+  `weather`), processus gardien qui rend la barre des tâches après un plantage, DLL `muelle-hook` (`WH_CBT`),
+  `Test-TaskbarRestore.ps1`, `measure.ps1`.
+- **WacOS** (environ 324 000 lignes de Rust) : jusqu'où va une personnalisation profonde. DLL de barre de titre dans
+  les autres programmes, remplacement des dialogues Ouvrir/Enregistrer, raccourci de secours qui ramène Explorer,
+  installation par utilisateur sans service ni pilote. Ses pièges sont décrits dans `docs/problemas-conhecidos.md`,
+  `docs/janelas-windows-mac.md`, `docs/estudo-bandeja.md` et `docs/defender-falso-positivo.md` de son dépôt.
+- **glass-dock** : loupe, verre liquide, centre de contrôle, menu d'applications, premier lancement.
+
+## Pièges retenus
+
+Lus dans leur code et leur documentation, pas encore reproduits ici.
+
+- Barre Windows : `ShowWindow(SW_HIDE)` ne tient pas sous Windows 11, Explorer la réaffiche. Masquage automatique et
+  transparence tiennent, à réappliquer après un redémarrage d'Explorer (message `TaskbarCreated`).
+- Explorer reste lancé en arrière-plan : sans lui, les bureaux virtuels sont perdus.
+- Le flou de `SetWindowCompositionAttribute` est dessiné par-dessus le contenu ; l'acrylique ajoute un voile.
+- Une fenêtre Chromium entièrement couverte cesse de se dessiner : sa miniature devient noire.
+- Dialogues : l'original reste vivant hors écran, reconnu par les identifiants de ses contrôles et non par son titre.
+  Le nôtre lui répond avec `SendMessageTimeout` ; sans réponse, l'original revient.
+- DLL : un nom de fichier fixe et un bloc VERSIONINFO. Une copie au nom aléatoire a été signalée par Defender.
+
+Pour les relire, cloner hors du dépôt (dossier temporaire) avec `git clone --depth 1 <adresse>`.

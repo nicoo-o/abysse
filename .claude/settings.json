@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(cargo check:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo tree:*)",
+      "Bash(cargo metadata:*)",
+      "PowerShell(cargo check:*)",
+      "PowerShell(cargo build:*)",
+      "PowerShell(cargo test:*)",
+      "PowerShell(cargo clippy:*)",
+      "PowerShell(cargo fmt:*)",
+      "PowerShell(cargo tree:*)",
+      "PowerShell(cargo metadata:*)",
+      "PowerShell(./tools/verifier.ps1)",
+      "PowerShell(.\\tools\\verifier.ps1)",
+      "mcp__microsoft-learn",
+      "mcp__context7"
+    ],
+    "deny": [
+      "Bash(reg delete:*)",
+      "PowerShell(reg delete:*)",
+      "Bash(bcdedit:*)",
+      "PowerShell(bcdedit:*)",
+      "Bash(takeown:*)",
+      "PowerShell(takeown:*)",
+      "Read(target/**)",
+      "Read(**/*.pdb)",
+      "Read(**/*.pfx)",
+      "Read(**/*.p12)",
+      "Read(**/.env)"
+    ],
+    "ask": [
+      "Bash(cargo clean:*)",
+      "PowerShell(cargo clean:*)",
+      "Bash(cargo add:*)",
+      "PowerShell(cargo add:*)",
+      "Bash(reg add:*)",
+      "PowerShell(reg add:*)",
+      "PowerShell(Set-ItemProperty:*)",
+      "PowerShell(New-ItemProperty:*)",
+      "Bash(taskkill:*)",
+      "PowerShell(taskkill:*)",
+      "PowerShell(Stop-Process:*)"
+    ]
+  },
+  "model": "opusplan",
+  "fallbackModel": [
+    "sonnet",
+    "haiku"
+  ],
+  "enabledMcpjsonServers": [
+    "microsoft-learn",
+    "context7"
+  ],
+  "disableClaudeAiConnectors": true,
+  "enabledPlugins": {
+    "rust-review@trailofbits": true,
+    "rust-analyzer-lsp@claude-plugins-official": true
+  },
+  "effortLevel": "medium"
+}

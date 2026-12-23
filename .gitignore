@@ -1,0 +1,10 @@
+/target/
+/references/
+*.pdb
+*.dmp
+*.pfx
+*.p12
+.env
+.claude/settings.local.json
+.claude/agent-profiler/
+CLAUDE.local.md
