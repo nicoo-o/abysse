@@ -8,6 +8,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+abysse-rendu = { path = "crates/rendu" }
 abysse-systeme = { path = "crates/systeme" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

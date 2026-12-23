@@ -15,6 +15,7 @@ barre = 32          # hauteur de la barre, 24 à 96
 icone = 40          # côté d'une icône du dock, 16 à 128
 marge = 8           # entre le bord d'une surface et son contenu, 0 à 48
 ecart = 8           # entre deux éléments, 0 à 48
+temoin = 4          # point sous une application ouverte, 0 à 16
 
 [polices]
 famille = "Segoe UI Variable Text"

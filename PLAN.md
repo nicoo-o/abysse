@@ -19,7 +19,9 @@
   `abysse` ne s'en sert pas encore. Une vraie perte de carte et de vrais changements de réglages restent non vérifiés.
 - Phase 2, point 3 fait : le thème (`crates/rendu/src/theme.rs`, `themes/defaut.toml`) est lu, borné et remplacé en entier
   par celui par défaut au moindre défaut. L'exemple `socle` s'en sert ; `abysse` ne le charge pas encore.
-- **Suite : phase 2, point 4** (mode photo). Elle ne touche pas à la barre de Windows et aucun essai ne la
+- Phase 2, point 4 fait : `abysse --photo <dossier> [--fond <image>]` écrit quatre images du dock et de la barre d'exemple,
+  identiques octet pour octet d'un passage à l'autre. Il ne touche à rien de Windows.
+- **Suite : phase 2, point 5** (quatre directions). Elle ne touche pas à la barre de Windows et aucun essai ne la
   bloque ; ceux qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
   nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -163,6 +165,11 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    heure et applications d'exemple fixes, échelles 100 % et 150 %.
    - *Fini quand* deux passages donnent des PNG identiques octet pour octet sur ce poste, et qu'un dossier impossible à
      écrire donne une erreur claire.
+   - **Fait.** `src/maquette.rs` (dock et barre d'exemple) et `src/photo.rs`. Écran simulé 1920×1080, images
+     `abysse-{clair,sombre}-{100,150}.png`, toujours avec le thème intégré, jamais avec `theme.toml`. L'image s'écrit à
+     côté puis prend sa place : un échec ne laisse pas de PNG tronqué.
+   - Le flou simulé a un écart type de 30 DIP, valeur supposée, jamais comparée au vrai flou de Windows. Un changement de
+     police ou des réglages de texte de Windows peut changer les octets.
 5. **Quatre directions**, en clair et en sombre : 8 images de l'écran entier et leurs détails agrandis. Icônes
    d'applications livrées avec Windows ; un glyphe neutre remplace une icône introuvable. `regard` contrôle coupures,
    contraste et netteté avant l'envoi.

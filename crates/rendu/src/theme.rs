@@ -51,6 +51,7 @@ pub struct Tailles {
     pub icone: f32,
     pub marge: f32,
     pub ecart: f32,
+    pub temoin: f32,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -212,6 +213,7 @@ impl Theme {
         borner("tailles.icone", tailles.icone, 16.0..=128.0)?;
         borner("tailles.marge", tailles.marge, 0.0..=48.0)?;
         borner("tailles.ecart", tailles.ecart, 0.0..=48.0)?;
+        borner("tailles.temoin", tailles.temoin, 0.0..=16.0)?;
         borner("polices.corps", polices.corps, 8.0..=48.0)?;
         borner("polices.graisse", polices.graisse, 100..=900)?;
         borner("durees.survol", durees.survol, 0..=1000)?;
@@ -270,17 +272,17 @@ fn abreger(raison: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::path::PathBuf;
 
     use super::*;
 
     /// Dossier temporaire effacé à la fin ; `nom` est propre à chaque test.
-    struct Dossier(PathBuf);
+    pub(crate) struct Dossier(pub(crate) PathBuf);
 
     impl Dossier {
-        fn nouveau(nom: &str) -> Self {
+        pub(crate) fn nouveau(nom: &str) -> Self {
             let chemin =
                 std::env::temp_dir().join(format!("abysse-theme-{}-{nom}", std::process::id()));
             fs::create_dir_all(&chemin).unwrap();
@@ -409,7 +411,7 @@ mod tests {
         let dossier = Dossier::nouveau("incomplet");
         verifier_repli(&dossier, "", "formes");
         let cles = cles();
-        assert_eq!(cles.len(), 20);
+        assert_eq!(cles.len(), 21);
         for (section, cle) in cles {
             verifier_repli(&dossier, modifier(section, cle, ""), cle);
             let vide = modifier(section, cle, &format!("{cle} = []"));
@@ -434,6 +436,7 @@ mod tests {
             ("tailles", "icone", ["15", "129"]),
             ("tailles", "marge", ["-1", "49"]),
             ("tailles", "ecart", ["-1", "49"]),
+            ("tailles", "temoin", ["-1", "17"]),
             ("polices", "corps", ["7.9", "49"]),
             ("matiere", "opacite", ["-0.01", "1.01"]),
         ] {

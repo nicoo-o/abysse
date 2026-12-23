@@ -1,11 +1,14 @@
-//! Point d'entrée d'Abysse. Phase 1 : le filet de sécurité et le masquage de la barre, éteint par défaut.
+//! Point d'entrée d'Abysse : le filet de sécurité, le masquage de la barre, éteint par défaut, et le mode photo.
 
 mod masquage;
 
 use std::error::Error;
+use std::ffi::OsString;
+use std::path::Path;
 use std::process::ExitCode;
 use std::rc::Rc;
 
+use abysse_rendu::photo;
 use abysse_systeme::attente::{Evenement, Guetteur, Verrou};
 use abysse_systeme::contexte::Contexte;
 use abysse_systeme::filet::{Filet, Retour, SansEtat};
@@ -13,17 +16,16 @@ use abysse_systeme::{build_windows, est_windows_11};
 
 const FERMETURE_MS: u32 = 10_000;
 
-const USAGE: &str = "Usage : abysse [--masquer-barre | --quitter]";
+const USAGE: &str =
+    "Usage : abysse [--masquer-barre | --quitter | --photo <dossier> [--fond <image>]]";
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let issue = match arguments[..] {
-        [] => demarrer(false),
-        ["--masquer-barre"] => demarrer(true),
-        ["--quitter"] => quitter(),
-        _ => Err(USAGE.into()),
-    };
+    let issue = std::env::args_os()
+        .skip(1)
+        .map(OsString::into_string)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|argument| format!("argument illisible : {}", argument.display()).into())
+        .and_then(|arguments| executer(&arguments));
     match issue {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -33,8 +35,28 @@ fn main() -> ExitCode {
     }
 }
 
+fn executer(arguments: &[String]) -> Result<(), Box<dyn Error>> {
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments[..] {
+        [] => demarrer(false),
+        ["--masquer-barre"] => demarrer(true),
+        ["--quitter"] => quitter(),
+        ["--photo", dossier] => photographier(dossier, None),
+        ["--photo", dossier, "--fond", fond] => photographier(dossier, Some(fond)),
+        _ => Err(USAGE.into()),
+    }
+}
+
 fn contexte() -> Result<Contexte, Box<dyn Error>> {
     Ok(Contexte::du_poste().ok_or("dossier de données introuvable")?)
+}
+
+/// Ne touche à rien de Windows : ni verrou d'instance ni filet.
+fn photographier(dossier: &str, fond: Option<&str>) -> Result<(), Box<dyn Error>> {
+    for image in photo::prendre(Path::new(dossier), fond.map(Path::new))? {
+        println!("{}", image.display());
+    }
+    Ok(())
 }
 
 fn quitter() -> Result<(), Box<dyn Error>> {

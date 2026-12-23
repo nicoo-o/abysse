@@ -224,46 +224,24 @@ impl Gpu {
 mod tests {
     use windows::Graphics::SizeInt32;
     use windows::Win32::Foundation::{E_INVALIDARG, POINT};
-    use windows::Win32::Graphics::Direct2D::Common::{
-        D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT,
-    };
+    use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U, D2D1_COLOR_F};
     use windows::Win32::Graphics::Direct2D::{
-        D2D1_BITMAP_OPTIONS, D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ,
-        D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-        D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ, ID2D1Bitmap1, ID2D1DeviceContext,
+        D2D1_BITMAP_OPTIONS_TARGET, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS_NONE,
+        ID2D1DeviceContext,
     };
     use windows::Win32::Graphics::DirectWrite::{
         DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL,
         DWRITE_MEASURING_MODE_NATURAL,
     };
-    use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
     use windows::core::w;
 
     use super::*;
     use crate::fenetre::Echelle;
+    use crate::photo::{image, lire_pixels};
     use crate::surface::peindre;
 
     /// À cette échelle, un pixel n'est pas un nombre exact de DIP.
     const ECHELLE: Echelle = Echelle::du_dpi(144);
-
-    fn image(
-        contexte: &ID2D1DeviceContext,
-        taille: D2D_SIZE_U,
-        options: D2D1_BITMAP_OPTIONS,
-    ) -> ID2D1Bitmap1 {
-        let proprietes = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: options,
-            ..Default::default()
-        };
-        // SAFETY: aucune donnée de départ ; `proprietes` vit pendant l'appel.
-        unsafe { contexte.CreateBitmap(taille, None, 0, &raw const proprietes) }.unwrap()
-    }
 
     /// Peint une zone placée en `origine` et rend les pixels, ligne par ligne, d'une image qui la dépasse de 2 px.
     fn dessiner(
@@ -282,7 +260,7 @@ mod tests {
                 .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
         }
         .unwrap();
-        let cible = image(&contexte, taille, D2D1_BITMAP_OPTIONS_TARGET);
+        let cible = image(&contexte, taille, D2D1_BITMAP_OPTIONS_TARGET).unwrap();
         // SAFETY: image créée par ce contexte, avec l'option de cible.
         unsafe { contexte.SetTarget(&cible) };
         // SAFETY: la cible est posée.
@@ -291,24 +269,10 @@ mod tests {
         // SAFETY: ferme le `BeginDraw` ci-dessus.
         unsafe { contexte.EndDraw(None, None) }.unwrap();
 
-        let copie = image(
-            &contexte,
-            taille,
-            D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-        );
-        // SAFETY: images de même taille et de même format, copiées entières.
-        unsafe { copie.CopyFromBitmap(None, &cible, None) }.unwrap();
-        // SAFETY: image créée pour la lecture.
-        let vue = unsafe { copie.Map(D2D1_MAP_OPTIONS_READ) }.unwrap();
-        let largeur = taille.width as usize;
-        (0..taille.height)
-            .map(|y| {
-                let debut = (y * vue.pitch) as usize;
-                // SAFETY: la vue tient une ligne de `pitch` octets par ligne de l'image.
-                let ligne = unsafe { vue.bits.add(debut) }.cast::<u32>();
-                // SAFETY: une ligne tient `largeur` pixels alignés de quatre octets ; la vue vit autant que `copie`.
-                unsafe { std::slice::from_raw_parts(ligne, largeur) }.to_vec()
-            })
+        lire_pixels(&contexte, &cible, taille)
+            .unwrap()
+            .chunks(taille.width as usize)
+            .map(<[u32]>::to_vec)
             .collect()
     }
 

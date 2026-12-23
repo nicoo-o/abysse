@@ -13,5 +13,7 @@ pub mod atelier;
 pub mod fenetre;
 pub mod fond;
 pub mod gpu;
+pub mod maquette;
+pub mod photo;
 pub mod surface;
 pub mod theme;
