@@ -2,9 +2,11 @@
 
 ## État actuel (2026-12-23)
 
-- Préparation terminée, plan validé par l'auteur le 2026-12-23. Aucune fonction n'est écrite : l'exécutable affiche
-  seulement le build de Windows.
-- **Suite : phase 1, point 1 (état d'origine).**
+- Phase 1 codée : état d'origine, garde, reprise et masquage (`abysse --masquer-barre`, éteint par défaut). Les six cas
+  de retour passent sur une **fausse barre** ; la vraie n'a jamais été touchée.
+- Identité des fenêtres, musique et luminosité sont lisibles : `docs/mesures.md`.
+- **Suite : accord de l'auteur, puis `tools/essai-retour.ps1 -Vraie` dans le panneau Terminal.** La phase 1 n'est pas
+  terminée avant cela. Les mesures qui restent sont listées dans `docs/mesures.md`.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
@@ -48,8 +50,8 @@ Rien ne masque la barre Windows avant que tous les retours soient prouvés.
 1. **État d'origine** : lire le masquage automatique (`ABM_GETSTATE`), l'écrire sur disque de façon atomique, une seule
    fois. Le fichier n'est effacé qu'après un retour relu et confirmé (`ABM_SETSTATE` répond toujours « vrai »).
 2. **Garde** : `abysse-garde.exe` attend la fin d'Abysse, puis rend la barre. Il porte lui-même le raccourci
-   Ctrl+Alt+Maj+F11 (F12 est réservé au débogueur), qui marche donc même si Abysse est figé. Abysse relance le garde s'il meurt, et rend la barre
-   s'il n'y parvient pas.
+   Ctrl+Alt+Maj+F11 (F12 est réservé au débogueur), qui marche donc même si Abysse est figé. Abysse relance le garde
+   s'il meurt, et rend la barre s'il n'y parvient pas.
 3. **Reprise** : au lancement, un état resté sur disque est rendu avant toute autre action. `abysse-garde --rendre`
    fait la même chose à la main.
 4. **Masquage** : masquage automatique, puis barre transparente qui laisse passer les clics. Jamais
@@ -61,7 +63,8 @@ Rien ne masque la barre Windows avant que tous les retours soient prouvés.
    - musique en cours sans paquet MSIX ; luminosité sans droits administrateur.
 
 **Terminé quand** : la barre revient après une fermeture normale, un arrêt forcé d'Abysse, un arrêt forcé du garde, un
-arrêt forcé des deux suivi d'un lancement, et le raccourci. Un script `tools/essai-retour.ps1` rejoue ces cinq cas.
+arrêt forcé des deux suivi d'un lancement, et le raccourci, même avec Abysse figé. Le script `tools/essai-retour.ps1`
+rejoue ces six cas.
 
 **Pire cas** : si tout meurt et que le PC redémarre, il reste une barre en masquage automatique, donc utilisable.
 

@@ -25,6 +25,26 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# Seulement pour les essais de `examples/` : une phase qui livre l'une de ces lectures déplacera ses features plus haut.
+[dev-dependencies]
+windows = { workspace = true, features = [
+    "Foundation_Collections",
+    "Media_Control",
+    "Storage_Streams",
+    "Win32_Devices_Display",
+    "Win32_Graphics_Dwm",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_IO",
+    "Win32_System_Ole",
+    "Win32_System_Rpc",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
 [[example]]
 name = "fausse_barre"
 required-features = ["barre-factice"]

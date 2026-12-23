@@ -1,0 +1,44 @@
+# Mesures
+
+Résultats obtenus sur le poste de l'auteur (Windows 11, build 26300), avec la commande qui les rejoue. Ni titre de
+fenêtre ni titre de morceau n'est affiché ni recopié ici.
+
+## 2026-12-23 : inconnues sans effet visible
+
+Trois lectures seules, lancées sans droit administrateur ni paquet MSIX.
+
+| Question | Réponse | Commande |
+|---|---|---|
+| L'identité (AUMID) des fenêtres des autres programmes est-elle lisible ? | Oui, 3 fenêtres sur 3 | `cargo run -p abysse-systeme --example identite_fenetres` |
+| La musique en cours est-elle lisible sans MSIX ? | Oui, 1 session | `cargo run -p abysse-systeme --example musique` |
+| La luminosité est-elle lisible sans administrateur ? | Oui, par deux voies, même valeur | `cargo run -p abysse-systeme --example luminosite` |
+
+- **Identité** : il faut deux lectures. Deux fenêtres la portent elles-mêmes (`SHGetPropertyStoreForWindow`) ; pour la
+  troisième, un programme en paquet, cette lecture est vide et l'identité vient du processus
+  (`GetApplicationUserModelId`). Échantillon petit : l'Explorateur, une application UWP (`ApplicationFrameHost`) et un
+  programme sans aucune identité restent à voir en phase 3, qui prévoit déjà le repli sur le chemin de l'exécutable.
+- **Musique** : l'état est lu, le titre aussi, mais l'artiste et la pochette étaient absents de cette session de
+  navigateur. L'affichage devra s'en passer. La capacité `globalMediaControl` citée par la documentation n'a pas été
+  nécessaire.
+- **Luminosité** : le périphérique `\\.\LCD` répond en 45 µs, WMI (`WmiMonitorBrightness`) en 50 ms. La lecture par le
+  périphérique est documentée comme retirée depuis Vista : la garder en premier choix demande WMI en repli.
+  L'écriture n'est pas essayée.
+
+## 2026-12-23 : retour de la barre, sur une fausse barre
+
+`./tools/essai-retour.ps1` : 12 cas réussis sur 12 en 41 s (six cas, pour une origine sans puis avec masquage
+automatique). Les processus sont les vrais ; seule la barre est une fenêtre d'essai.
+
+## Reste à mesurer, sur la vraie barre et après accord
+
+- la barre d'origine revient dans les six cas ;
+- la barre rendue transparente le reste sur ce build ;
+- elle revient, ou non, par-dessus une fenêtre au premier plan ;
+- l'espace réservé reste, ou non, après une mort sans `ABM_REMOVE` ;
+- l'écriture de la luminosité, à la valeur déjà en place.
+
+## Limites connues
+
+- Abysse et le garde tués ensemble : la barre reste invisible jusqu'au prochain lancement d'Abysse, à
+  `abysse-garde --rendre` ou au redémarrage d'Explorer.
+- Une barre secondaire apparue après le branchement d'un écran n'est pas masquée.
