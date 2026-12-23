@@ -33,13 +33,23 @@ automatique). Les processus sont les vrais ; seule la barre est une fenêtre d'e
 
 `./tools/essai-retour.ps1 -Vraie`, panneau Terminal : 6 cas réussis sur 6 en 9 s, une barre, origine 1. Après l'essai,
 une lecture faite sans le code d'Abysse donne le style étendu `0x88` : ni `WS_EX_LAYERED` ni `WS_EX_TRANSPARENT`. Aucun
-processus ni fichier d'état ne reste. Chaque masquage a duré environ une seconde ou moins : sa tenue n'est pas mesurée.
+processus ni fichier d'état ne reste. Chaque masquage a duré environ une seconde ou moins.
+
+## 2026-12-23 : tenue du masquage de la vraie barre, build 26300
+
+`./tools/mesure-tenue.ps1 -Secondes 60`, panneau Terminal, origine 1. Style étendu, alpha et position sont lus sans le
+code d'Abysse : 527 relevés en 60 s, 0 écart. La barre est ensuite rendue (`vue=Visible etat=1 fichier=non`).
+
+- Témoin avant masquage : Win+T fait remonter la barre, visible, et le point en son centre lui appartient.
+- Pendant le masquage, Win+T à 15, 30 et 45 s : elle remonte aussi, mais reste transparente. Les trois captures sont
+  identiques et montrent la fenêtre du dessous ; le point au centre appartient à cette fenêtre (`WindowFromPoint`).
+- Non essayé : la remontée par la souris au bord de l'écran, un vrai clic, un programme en plein écran, une durée plus
+  longue.
 
 ## Reste à mesurer, sur la vraie barre et après accord
 
 - les six cas avec une origine sans masquage automatique (état 0) ;
-- la barre rendue transparente le reste dans la durée sur ce build ;
-- elle revient, ou non, par-dessus une fenêtre au premier plan ;
+- la remontée par la souris au bord de l'écran et un vrai clic à cet endroit (par l'auteur) ;
 - l'espace réservé reste, ou non, après une mort sans `ABM_REMOVE` ;
 - l'écriture de la luminosité, à la valeur déjà en place.
 
