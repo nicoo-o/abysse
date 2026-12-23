@@ -6,6 +6,8 @@
 //! `contraste`, `economie`, `logiciel` (rendu par le processeur), `echelle=150`, et `capture=<préfixe>` pour garder
 //! les deux images.
 //!
+//! Couleurs, rayon et police viennent du thème en vigueur (`theme.toml`, sinon celui par défaut).
+//!
 //! La mire reste quelques secondes devant les autres fenêtres, sans prendre le focus, puis tout se ferme seul.
 //! L'essai échoue si un trait d'un pixel n'est pas net, si l'image diffère après la recréation, ou si quelque chose
 //! se redessine au repos.
@@ -20,15 +22,16 @@ use std::time::{Duration, Instant};
 use abysse_rendu::apparence::{Apparence, Veilleur};
 use abysse_rendu::atelier::Atelier;
 use abysse_rendu::fenetre::{Echelle, Fenetre, declarer_dpi};
-use abysse_rendu::fond::{Couleurs, Fond};
+use abysse_rendu::fond::Fond;
 use abysse_rendu::surface::Surface;
+use abysse_rendu::theme::Theme;
 use abysse_systeme::attente::{Evenement, Guetteur, Reveil};
-use windows::UI::Color;
+use abysse_systeme::contexte::Contexte;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::{D2D1_DRAW_TEXT_OPTIONS_NONE, ID2D1DeviceContext};
 use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_MEASURING_MODE_NATURAL, IDWriteTextFormat,
 };
 use windows::core::{HSTRING, Result, w};
@@ -45,7 +48,6 @@ const MIRE: (f32, f32) = (480.0, 300.0);
 const BANDE: f32 = 10.0;
 /// Marge de la fenêtre d'essai dans la mire.
 const MARGE: f32 = 40.0;
-const RAYON: f32 = 12.0;
 /// Traits alternés d'un pixel, dans la fenêtre d'essai : gauche, haut, droite, bas.
 const TRAITS: [f32; 4] = [24.0, 120.0, 224.0, 180.0];
 /// Témoin, dans la fenêtre d'essai : sa couleur change à chaque génération de périphériques.
@@ -58,15 +60,6 @@ const VERT: D2D1_COLOR_F = couleur(0.0, 1.0, 0.0);
 
 const fn couleur(r: f32, g: f32, b: f32) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r, g, b, a: 1.0 }
-}
-
-const fn argb(a: u8, gris: u8) -> Color {
-    Color {
-        A: a,
-        R: gris,
-        G: gris,
-        B: gris,
-    }
 }
 
 /// Ce que l'essai impose à la place des réglages de Windows.
@@ -126,6 +119,7 @@ struct Scene {
     verre: Fenetre,
     mire: Fenetre,
     format: IDWriteTextFormat,
+    theme: Theme,
     options: Options,
     apparence: Apparence,
     echelle: Echelle,
@@ -137,6 +131,7 @@ impl Scene {
     fn creer(
         atelier: &Atelier,
         changement: &Arc<Evenement>,
+        theme: Theme,
         options: Options,
         lue: Apparence,
     ) -> Result<Self> {
@@ -147,15 +142,16 @@ impl Scene {
         let fond = Fond::creer(atelier, &verre)?;
         let contenu = Surface::creer(atelier, 1, 1)?;
         verre.racine().Children()?.InsertAtTop(contenu.visuel())?;
-        // SAFETY: noms constants terminés par un zéro.
+        let famille = HSTRING::from(&theme.polices.famille);
+        // SAFETY: les noms, terminés par un zéro, vivent pendant l'appel.
         let format = unsafe {
             atelier.gpu().ecriture().CreateTextFormat(
-                w!("Segoe UI Variable Text"),
+                &famille,
                 None,
-                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_WEIGHT(i32::from(theme.polices.graisse)),
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
-                20.0,
+                theme.polices.corps,
                 w!("fr-FR"),
             )
         }?;
@@ -166,6 +162,7 @@ impl Scene {
             verre,
             mire,
             format,
+            theme,
             apparence: options.imposer(lue),
             options,
             echelle: Echelle::du_dpi(0),
@@ -189,14 +186,16 @@ impl Scene {
         })?;
         self.motif.redimensionner(atelier, largeur, hauteur)?;
         self.contenu.redimensionner(atelier, l, h)?;
-        self.fond.placer(0, 0, l, h, e.px(RAYON))?;
+        self.fond
+            .placer(0, 0, l, h, e.px(self.theme.formes.rayon))?;
         (self.echelle, self.zone) = (e, zone);
         self.dessiner(atelier)?;
         Ok(())
     }
 
     fn dessiner(&self, atelier: &Atelier) -> Result<()> {
-        self.fond.appliquer(&self.apparence, self.couleurs())?;
+        self.fond
+            .appliquer(&self.apparence, self.theme.fond(&self.apparence))?;
         let e = self.echelle;
         self.motif.dessiner(atelier, e, |contexte| {
             // Un fond opaque d'abord : là où deux bandes partagent un pixel, le bureau ne doit pas transparaître.
@@ -213,11 +212,7 @@ impl Scene {
 
     fn dessiner_contenu(&self, contexte: &ID2D1DeviceContext) -> Result<()> {
         let e = self.echelle;
-        let encre = if self.apparence.sombre || self.apparence.contraste_eleve {
-            BLANC
-        } else {
-            NOIR
-        };
+        let encre = self.theme.palette(&self.apparence).encre.direct2d();
         let texte: Vec<u16> = "Abysse, phase 2 : le socle\nÉté, œuvre, 0123456789"
             .encode_utf16()
             .collect();
@@ -252,26 +247,6 @@ impl Scene {
             TEMOIN.map(|dip| e.px(dip)).map(|px| e.dip(px)),
             teinte,
         )
-    }
-
-    /// Couleurs de l'essai seulement : le thème viendra du point 3.
-    fn couleurs(&self) -> Couleurs {
-        if self.apparence.contraste_eleve {
-            Couleurs {
-                teinte: argb(255, 0),
-                unie: argb(255, 0),
-            }
-        } else if self.apparence.sombre {
-            Couleurs {
-                teinte: argb(150, 24),
-                unie: argb(255, 32),
-            }
-        } else {
-            Couleurs {
-                teinte: argb(150, 243),
-                unie: argb(255, 243),
-            }
-        }
     }
 
     /// Rectangle de la fenêtre d'essai, en pixels de la capture : gauche, haut, droite, bas.
@@ -375,10 +350,12 @@ fn vivre(
 }
 
 fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
+    let contexte = Contexte::du_poste().ok_or("LOCALAPPDATA manque")?;
+    let theme = Theme::charger(&contexte);
     let changement = Arc::new(Evenement::anonyme()?);
     let mut veilleur = Veilleur::creer(Arc::clone(&changement))?;
     let lue = veilleur.lire()?;
-    let mut scene = Scene::creer(atelier, &changement, Options::lire()?, lue)?;
+    let mut scene = Scene::creer(atelier, &changement, theme, Options::lire()?, lue)?;
     scene.disposer(atelier)?;
     scene.mire.montrer();
     scene.verre.montrer();

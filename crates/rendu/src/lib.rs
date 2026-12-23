@@ -6,7 +6,7 @@
 //! - le « changement » passé à `Fenetre` et à `Veilleur`, ou `Veilleur::registre` : relire l'échelle et l'apparence,
 //!   puis replacer et redessiner ce qui en dépend.
 //!
-//! Tailles et positions des surfaces : pixels physiques. Dessin : DIP. Aucune valeur visuelle n'est choisie ici.
+//! Tailles et positions des surfaces : pixels physiques. Dessin : DIP. Toute valeur visuelle vient de `theme`.
 
 pub mod apparence;
 pub mod atelier;
@@ -14,3 +14,4 @@ pub mod fenetre;
 pub mod fond;
 pub mod gpu;
 pub mod surface;
+pub mod theme;

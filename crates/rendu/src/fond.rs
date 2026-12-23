@@ -12,7 +12,7 @@ use crate::apparence::Apparence;
 use crate::atelier::Atelier;
 use crate::fenetre::Fenetre;
 
-/// Couleurs du fond, choisies par l'appelant.
+/// Couleurs du fond, tirées du thème par `Theme::fond`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Couleurs {
     /// Posée sur le flou : translucide.

@@ -17,7 +17,9 @@
 - Phase 2, point 2 fait : le socle (`crates/rendu`) affiche une fenêtre nette et la redessine au pixel près après une
   recréation forcée des périphériques, huit passages sur huit (`--example socle`, `docs/mesures.md`). L'exécutable
   `abysse` ne s'en sert pas encore. Une vraie perte de carte et de vrais changements de réglages restent non vérifiés.
-- **Suite : phase 2, point 3** (thème). Elle ne touche pas à la barre de Windows et aucun essai ne la
+- Phase 2, point 3 fait : le thème (`crates/rendu/src/theme.rs`, `themes/defaut.toml`) est lu, borné et remplacé en entier
+  par celui par défaut au moindre défaut. L'exemple `socle` s'en sert ; `abysse` ne le charge pas encore.
+- **Suite : phase 2, point 4** (mode photo). Elle ne touche pas à la barre de Windows et aucun essai ne la
   bloque ; ceux qui restent sont dans `docs/mesures.md`. Les accords donnés pour la phase 1 valaient pour ses essais : un
   nouveau masquage de la vraie barre ou un nouveau redémarrage d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -153,6 +155,9 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    intégré à l'exécutable ; `%LOCALAPPDATA%\Abysse\theme.toml` le remplace s'il existe. Aucune valeur visuelle ailleurs.
    - *Fini quand* un fichier absent, abîmé, incomplet ou hors bornes rend le thème par défaut avec une ligne au journal,
      sans panique (tests).
+   - **Fait.** Pas de mélange : une clé absente, inconnue ou hors bornes fait garder tout le thème par défaut, et le
+     journal la nomme. Le thème se lit une fois au démarrage. Ses valeurs sont provisoires jusqu'au point 6 ; une clé
+     s'ajoute avec la surface qui s'en sert.
 4. **Mode photo** : `abysse --photo <dossier> [--fond <image>]`, sans verrou d'instance ni filet, sur WARP. Fond par
    défaut : `C:\Windows\Web\Wallpaper\Windows\img0.jpg`, lu sur place, jamais copié dans le dépôt. Flou simulé par Direct2D,
    heure et applications d'exemple fixes, échelles 100 % et 150 %.

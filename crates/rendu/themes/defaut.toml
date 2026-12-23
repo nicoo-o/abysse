@@ -1,0 +1,41 @@
+# Thème par défaut d'Abysse, intégré à l'exécutable.
+#
+# Pour le changer, en copier tout le contenu dans %LOCALAPPDATA%\Abysse\theme.toml. Ce fichier doit être complet :
+# une clé absente, inconnue ou hors bornes fait garder le thème par défaut, et journal.txt dit laquelle.
+#
+# Mesures en DIP (pixels à l'échelle 100 %), durées en millisecondes, couleurs en "#RRVVBB".
+# Valeurs provisoires : l'auteur choisit la direction visuelle aux points 5 et 6 de la phase 2.
+
+[formes]
+rayon = 12          # coins d'une surface, 0 à 64
+contour = 1         # épaisseur des traits, 0 à 4
+
+[tailles]
+barre = 32          # hauteur de la barre, 24 à 96
+icone = 40          # côté d'une icône du dock, 16 à 128
+marge = 8           # entre le bord d'une surface et son contenu, 0 à 48
+ecart = 8           # entre deux éléments, 0 à 48
+
+[polices]
+famille = "Segoe UI Variable Text"
+corps = 14          # 8 à 48
+graisse = 400       # 100 à 900
+
+[durees]
+survol = 120        # 0 à 1000
+apparition = 240    # 0 à 1000
+
+[matiere]
+opacite = 0.59      # de la teinte posée sur le flou, 0 à 1
+
+[clair]
+fond = "#F3F3F3"    # sans flou
+teinte = "#F3F3F3"  # sur le flou
+encre = "#000000"   # textes et traits
+accent = "#C42B1C"  # élément actif
+
+[sombre]
+fond = "#202020"
+teinte = "#181818"
+encre = "#FFFFFF"
+accent = "#FF6B5E"
