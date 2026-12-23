@@ -20,7 +20,8 @@ use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Rpc::{RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::System::Wmi::{
-    IWbemLocator, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WbemLocator,
+    IWbemLocator, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_S_TIMEDOUT,
+    WbemLocator,
 };
 use windows::core::{BSTR, w};
 
@@ -61,6 +62,9 @@ fn par_peripherique() -> windows::core::Result<DISPLAY_BRIGHTNESS> {
 }
 
 fn par_wmi() -> windows::core::Result<Vec<u8>> {
+    use windows::Win32::Foundation::E_FAIL;
+    use windows::core::Error;
+
     // SAFETY: COM est démarré sur ce fil et la classe correspond à l'interface.
     let localisateur: IWbemLocator =
         unsafe { CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER) }?;
@@ -104,7 +108,12 @@ fn par_wmi() -> windows::core::Result<Vec<u8>> {
         let mut objets = [None];
         let mut rendus = 0;
         // SAFETY: `objets` a une place et `rendus` est une variable locale.
-        unsafe { reponses.Next(DELAI_WMI, &mut objets, &raw mut rendus) }.ok()?;
+        let issue = unsafe { reponses.Next(DELAI_WMI, &mut objets, &raw mut rendus) };
+        // Un délai dépassé est un code de succès : il passerait pour une liste finie.
+        if issue.0 == WBEM_S_TIMEDOUT.0 {
+            return Err(Error::new(E_FAIL, "WMI n'a pas répondu à temps"));
+        }
+        issue.ok()?;
         let [Some(objet)] = objets else {
             return Ok(valeurs);
         };

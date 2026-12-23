@@ -2,6 +2,7 @@
 //!
 //! Règle : l'état d'origine est sur disque avant tout changement, et n'en part qu'après un retour relu et confirmé.
 
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -21,6 +22,10 @@ const ESSAIS_RETOUR: u32 = 10;
 const PAUSE_RETOUR: Duration = Duration::from_millis(100);
 /// Au-delà, celui qui tient le verrou est sans doute figé : le retour passe outre.
 const ATTENTE_VERROU_MS: u32 = 2_000;
+
+const PAUSE_COURTE_MS: u32 = 3_000;
+const PAUSE_LONGUE_MS: u32 = 15_000;
+const ECHECS_RAPPROCHES: u32 = 5;
 
 /// Raison de ne pas masquer. La barre est alors intacte, ou déjà rendue.
 #[derive(Debug, PartialEq, Eq)]
@@ -81,6 +86,25 @@ impl fmt::Display for Retour {
     }
 }
 
+impl Retour {
+    /// Délai avant de demander de nouveau le retour, `None` quand il est terminé. Tient le compte des échecs de suite.
+    ///
+    /// Il n'y a pas de dernier essai : tant que la barre n'est pas rendue, quelqu'un doit rester pour la rendre.
+    #[must_use]
+    pub fn nouvel_essai(&self, echecs: &mut u32) -> Option<u32> {
+        if matches!(self, Self::Rien | Self::Rendue) {
+            *echecs = 0;
+            return None;
+        }
+        *echecs = echecs.saturating_add(1);
+        // Le retour d'Explorer s'annonce par un message ; le délai sert si ce message n'arrive pas.
+        if *self == Self::BarreAbsente || *echecs > ECHECS_RAPPROCHES {
+            return Some(PAUSE_LONGUE_MS);
+        }
+        Some(PAUSE_COURTE_MS)
+    }
+}
+
 /// Quand rendre la barre si aucun état n'est enregistré.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SansEtat {
@@ -90,7 +114,16 @@ pub enum SansEtat {
     Montrer,
 }
 
-fn rendre(barre: &dyn Barre, dossier: &Path, sans_etat: SansEtat) -> Retour {
+/// Qui d'autre peut toucher à la barre pendant un retour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Acces {
+    /// Le verrou est tenu, et ce fil n'est pas déjà au milieu d'un masquage.
+    Seul,
+    /// Un masquage est peut-être en cours et finira après ce retour : le fichier doit lui survivre.
+    Partage,
+}
+
+fn rendre(barre: &dyn Barre, dossier: &Path, sans_etat: SansEtat, acces: Acces) -> Retour {
     let lecture = etat::lire(dossier);
     let origine = match &lecture {
         Ok(Lecture::Absent) if sans_etat == SansEtat::Laisser => return Retour::Rien,
@@ -101,11 +134,13 @@ fn rendre(barre: &dyn Barre, dossier: &Path, sans_etat: SansEtat) -> Retour {
     };
 
     let mut confirme = false;
+    let mut derniere = (Vue::Figee, None);
     for essai in 0..ESSAIS_RETOUR {
         if essai > 0 {
             sleep(PAUSE_RETOUR);
         }
-        match barre.vue() {
+        derniere = (barre.vue(), None);
+        match derniere.0 {
             Vue::Absente => return Retour::BarreAbsente,
             Vue::Figee => continue,
             Vue::Visible => {}
@@ -117,18 +152,20 @@ fn rendre(barre: &dyn Barre, dossier: &Path, sans_etat: SansEtat) -> Retour {
             barre.regler_etat(etat);
         }
         // L'état se lit avant la vue : sans Explorer il vaut 0, et seule la vue le révèle.
-        let etat_rendu = origine.is_none_or(|etat| barre.etat() == etat);
-        if etat_rendu && barre.vue() == Vue::Visible {
+        let etat = barre.etat();
+        derniere = (barre.vue(), Some(etat));
+        if origine.is_none_or(|origine| etat == origine) && derniere.0 == Vue::Visible {
             confirme = true;
             break;
         }
     }
     if !confirme {
-        return Retour::NonConfirme(format!(
-            "barre {:?}, état {}, origine {origine:?}",
-            barre.vue(),
-            barre.etat()
-        ));
+        // Valeurs déjà lues : interroger de nouveau un Explorer figé bloquerait.
+        let (vue, etat) = derniere;
+        return Retour::NonConfirme(format!("barre {vue:?}, état {etat:?}, origine {origine:?}"));
+    }
+    if acces == Acces::Partage && !matches!(lecture, Ok(Lecture::Absent)) {
+        return Retour::NonConfirme("barre visible, un masquage est peut-être en cours".into());
     }
 
     let rangement = match lecture {
@@ -146,24 +183,41 @@ fn rendre(barre: &dyn Barre, dossier: &Path, sans_etat: SansEtat) -> Retour {
 /// Cache la barre. `permis` devient faux dès qu'un retour est demandé : il est relu à chaque pas, et après coup.
 fn cacher(barre: &dyn Barre, dossier: &Path, permis: &dyn Fn() -> bool) -> Result<(), Refus> {
     let permis = || permis() && etat::existe(dossier);
-    if permis() {
+    // Une barre absente ou figée ne se questionne pas : la réponse serait fausse, ou n'arriverait pas.
+    let repond = !injoignable(barre.vue());
+    if repond && permis() {
         let etat = barre.etat();
-        if etat & MASQUAGE_AUTO == 0 {
+        if etat & MASQUAGE_AUTO == 0 && permis() {
             barre.regler_etat(etat | MASQUAGE_AUTO);
         }
-    }
-    if permis() {
-        barre.cacher();
+        // Jamais sans le masquage automatique : l'espace de la barre resterait réservé, et vide.
+        if permis() {
+            barre.cacher();
+        }
     }
     let refus = match (permis(), barre.vue()) {
-        (true, Vue::Masquee) => return Ok(()),
         (false, _) => Refus::Interrompu,
         (true, Vue::Absente) => Refus::BarreAbsente,
-        (true, Vue::Figee) => Refus::BarreFigee,
+        (true, Vue::Masquee) if repond => return Ok(()),
+        (true, vue) if !repond || vue == Vue::Figee => Refus::BarreFigee,
         (true, _) => Refus::SansEffet,
     };
-    rendre(barre, dossier, SansEtat::Montrer);
+    rendre(barre, dossier, SansEtat::Montrer, Acces::Seul);
     Err(refus)
+}
+
+fn injoignable(vue: Vue) -> bool {
+    matches!(vue, Vue::Absente | Vue::Figee)
+}
+
+/// Masque de nouveau une barre recréée. Explorer démarre encore : tant qu'il ne répond pas, rien n'est touché et le
+/// fichier d'état reste, ce qui permet un nouvel essai.
+fn remasquer(barre: &dyn Barre, dossier: &Path, permis: &dyn Fn() -> bool) -> Result<(), Refus> {
+    match barre.vue() {
+        Vue::Absente => Err(Refus::BarreAbsente),
+        Vue::Figee => Err(Refus::BarreFigee),
+        _ => cacher(barre, dossier, permis),
+    }
 }
 
 fn masquer(
@@ -175,14 +229,16 @@ fn masquer(
     let build = build
         .filter(|b| BUILDS_ESSAYES.contains(b))
         .ok_or(Refus::BuildInconnu(build))?;
+    let intacte = || match barre.vue() {
+        Vue::Visible => Ok(()),
+        Vue::Absente => Err(Refus::BarreAbsente),
+        Vue::Figee => Err(Refus::BarreFigee),
+        Vue::Masquee | Vue::Partielle => Err(Refus::AutreOutil),
+    };
+    // Avant l'état : un Explorer figé ne répondrait pas. Après : s'il est mort entre-temps, l'état lu est faux.
+    intacte()?;
     let origine = barre.etat();
-    // Lue après l'état : si Explorer meurt entre les deux, l'état faux n'est pas enregistré.
-    match barre.vue() {
-        Vue::Visible => {}
-        Vue::Absente => return Err(Refus::BarreAbsente),
-        Vue::Figee => return Err(Refus::BarreFigee),
-        Vue::Masquee | Vue::Partielle => return Err(Refus::AutreOutil),
-    }
+    intacte()?;
     etat::enregistrer(dossier, &EtatOrigine::nouveau(build, origine)).map_err(|e| {
         if e.kind() == io::ErrorKind::AlreadyExists {
             Refus::EtatDejaEnregistre
@@ -200,6 +256,12 @@ pub struct Filet {
     barre: BarreFenetres,
     verrou: Verrou,
     secours: Evenement,
+    /// Vrai pendant qu'une action de ce fil touche à la barre. Windows peut livrer la fin de session au milieu, et le
+    /// verrou, qui appartient au fil, ne l'arrêterait pas.
+    en_cours: Cell<bool>,
+    /// Ce processus ne masque plus.
+    arrete: Cell<bool>,
+    dernier_echec: RefCell<String>,
 }
 
 impl Filet {
@@ -212,6 +274,9 @@ impl Filet {
             barre: BarreFenetres::du_poste(contexte),
             verrou: Verrou::creer(&contexte.nom_objet("barre"))?,
             secours: Evenement::creer(&contexte.nom_objet("secours"))?,
+            en_cours: Cell::new(false),
+            arrete: Cell::new(false),
+            dernier_echec: RefCell::default(),
         })
     }
 
@@ -240,7 +305,7 @@ impl Filet {
                 &self.barre,
                 self.contexte.dossier(),
                 build_windows(),
-                &|| !self.secours.est_signale(),
+                &|| self.permis(),
             )
         })
     }
@@ -248,18 +313,23 @@ impl Filet {
     /// Masque de nouveau une barre recréée par Explorer, sans toucher à l'état enregistré.
     ///
     /// # Errors
-    /// La raison du refus ; la barre est alors rendue.
+    /// La raison du refus. La barre est alors rendue, sauf si Explorer ne répond pas encore : l'état reste enregistré.
     pub fn remasquer(&self) -> Result<(), Refus> {
-        self.sous_verrou(|| {
-            cacher(&self.barre, self.contexte.dossier(), &|| {
-                !self.secours.est_signale()
-            })
-        })
+        self.sous_verrou(|| remasquer(&self.barre, self.contexte.dossier(), &|| self.permis()))
+    }
+
+    fn permis(&self) -> bool {
+        !self.arrete.get() && !self.secours.est_signale()
     }
 
     fn sous_verrou(&self, action: impl FnOnce() -> Result<(), Refus>) -> Result<(), Refus> {
         let issue = match self.verrou.prendre(ATTENTE_VERROU_MS) {
-            Some(_prise) => action(),
+            Some(_prise) => {
+                let avant = self.en_cours.replace(true);
+                let issue = action();
+                self.en_cours.set(avant);
+                issue
+            }
             None => Err(Refus::Occupe),
         };
         match &issue {
@@ -269,26 +339,53 @@ impl Filet {
         issue
     }
 
-    /// Rend la barre d'origine. Passe outre un verrou tenu trop longtemps.
+    /// Rend la barre d'origine. Passe outre un verrou tenu trop longtemps, mais n'efface alors pas l'état : le retour
+    /// reste à confirmer.
     pub fn rendre(&self, sans_etat: SansEtat) -> Retour {
         let prise = self.verrou.prendre(ATTENTE_VERROU_MS);
-        if prise.is_none() {
-            self.noter("verrou occupé, retour forcé");
-        }
-        let retour = rendre(&self.barre, self.contexte.dossier(), sans_etat);
-        if retour != Retour::Rien {
-            self.noter(&retour.to_string());
+        let avant = self.en_cours.replace(true);
+        let acces = if prise.is_some() && !avant {
+            Acces::Seul
+        } else {
+            Acces::Partage
+        };
+        let retour = rendre(&self.barre, self.contexte.dossier(), sans_etat, acces);
+        self.en_cours.set(avant);
+        match &retour {
+            Retour::Rien => {}
+            Retour::Rendue => {
+                self.dernier_echec.take();
+                self.noter(&retour.to_string());
+            }
+            // Les essais se répètent sans limite : la même cause ne s'écrit qu'une fois de suite.
+            Retour::BarreAbsente | Retour::NonConfirme(_) => {
+                let texte = retour.to_string();
+                if self.dernier_echec.replace(texte.clone()) != texte {
+                    self.noter(&texte);
+                }
+            }
         }
         retour
+    }
+
+    /// Rend la barre, et ne la masque plus tant que ce processus vit. Pour la fin de session.
+    pub fn arreter(&self) -> Retour {
+        self.arrete.set(true);
+        self.rendre(SansEtat::Laisser)
     }
 
     /// État lisible par `tools/essai-retour.ps1`. Lecture seule.
     #[must_use]
     pub fn resume(&self) -> String {
+        let vue = self.barre.vue();
+        // Un Explorer figé ne répondrait pas.
+        let etat = if vue == Vue::Figee {
+            "inconnu".to_owned()
+        } else {
+            self.barre.etat().to_string()
+        };
         format!(
-            "vue={:?} etat={} fichier={}",
-            self.barre.vue(),
-            self.barre.etat(),
+            "vue={vue:?} etat={etat} fichier={}",
             if self.etat_enregistre() { "oui" } else { "non" }
         )
     }
@@ -309,6 +406,8 @@ mod tests {
         etat: Cell<u32>,
         ignore_etat: Cell<bool>,
         ignore_styles: Cell<bool>,
+        /// Appels qui bloqueraient si Explorer était figé.
+        questions: Cell<u32>,
     }
 
     impl Memoire {
@@ -318,6 +417,7 @@ mod tests {
                 etat: Cell::new(etat),
                 ignore_etat: Cell::new(false),
                 ignore_styles: Cell::new(false),
+                questions: Cell::new(0),
             }
         }
     }
@@ -327,22 +427,31 @@ mod tests {
             self.vue.get()
         }
         fn etat(&self) -> u32 {
+            self.questions.set(self.questions.get() + 1);
             self.etat.get()
         }
         fn regler_etat(&self, etat: u32) {
+            self.questions.set(self.questions.get() + 1);
             if !self.ignore_etat.get() {
                 self.etat.set(etat);
             }
         }
         fn cacher(&self) {
-            if !self.ignore_styles.get() {
+            if self.repond() && !self.ignore_styles.get() {
                 self.vue.set(Vue::Masquee);
             }
         }
         fn montrer(&self) {
-            if !self.ignore_styles.get() {
+            if self.repond() && !self.ignore_styles.get() {
                 self.vue.set(Vue::Visible);
             }
+        }
+    }
+
+    impl Memoire {
+        /// Comme la vraie barre, qui passe une fenêtre absente ou figée.
+        fn repond(&self) -> bool {
+            !matches!(self.vue.get(), Vue::Absente | Vue::Figee)
         }
     }
 
@@ -359,12 +468,15 @@ mod tests {
             assert_eq!((barre.vue(), barre.etat()), (Vue::Masquee, 1));
             assert!(etat::existe(d.chemin()));
             assert_eq!(
-                rendre(&barre, d.chemin(), SansEtat::Laisser),
+                rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
                 Retour::Rendue
             );
             assert_eq!((barre.vue(), barre.etat()), (Vue::Visible, origine));
             assert!(!etat::existe(d.chemin()));
-            assert_eq!(rendre(&barre, d.chemin(), SansEtat::Laisser), Retour::Rien);
+            assert_eq!(
+                rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
+                Retour::Rien
+            );
         }
     }
 
@@ -423,7 +535,7 @@ mod tests {
             barre.ignore_etat.set(panne == "etat");
             barre.ignore_styles.set(panne == "styles");
             assert!(matches!(
-                rendre(&barre, d.chemin(), SansEtat::Laisser),
+                rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
                 Retour::NonConfirme(_)
             ));
             assert!(etat::existe(d.chemin()), "{panne}");
@@ -438,7 +550,7 @@ mod tests {
         barre.vue.set(Vue::Absente);
         barre.etat.set(0);
         assert_eq!(
-            rendre(&barre, d.chemin(), SansEtat::Laisser),
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
             Retour::BarreAbsente
         );
         assert!(etat::existe(d.chemin()));
@@ -451,7 +563,7 @@ mod tests {
         masquer(&barre, d.chemin(), BUILD, &toujours).unwrap();
         std::fs::write(d.chemin().join("etat-origine.json"), "abîmé").unwrap();
         assert_eq!(
-            rendre(&barre, d.chemin(), SansEtat::Laisser),
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
             Retour::Rendue
         );
         assert_eq!((barre.vue(), barre.etat()), (Vue::Visible, 1));
@@ -464,10 +576,13 @@ mod tests {
         let d = Dossier::nouveau();
         let barre = Memoire::nouvelle(0);
         barre.vue.set(Vue::Masquee);
-        assert_eq!(rendre(&barre, d.chemin(), SansEtat::Laisser), Retour::Rien);
+        assert_eq!(
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
+            Retour::Rien
+        );
         assert_eq!(barre.vue(), Vue::Masquee);
         assert_eq!(
-            rendre(&barre, d.chemin(), SansEtat::Montrer),
+            rendre(&barre, d.chemin(), SansEtat::Montrer, Acces::Seul),
             Retour::Rendue
         );
         assert_eq!(barre.vue(), Vue::Visible);
@@ -476,7 +591,7 @@ mod tests {
     #[test]
     fn un_retour_demande_pendant_le_masquage_l_emporte() {
         // `refus_a` : rang de la lecture de `permis` à partir duquel le retour est demandé.
-        for refus_a in 0..3 {
+        for refus_a in 0..4 {
             let d = Dossier::nouveau();
             let barre = Memoire::nouvelle(0);
             let lectures = Cell::new(0);
@@ -520,5 +635,91 @@ mod tests {
             Err(Refus::Interrompu)
         );
         assert_eq!(barre.vue(), Vue::Visible);
+    }
+
+    #[test]
+    fn un_retour_sans_exclusivite_montre_la_barre_mais_garde_le_fichier() {
+        let d = Dossier::nouveau();
+        let barre = Memoire::nouvelle(0);
+        masquer(&barre, d.chemin(), BUILD, &toujours).unwrap();
+        assert!(matches!(
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Partage),
+            Retour::NonConfirme(_)
+        ));
+        assert_eq!((barre.vue(), barre.etat()), (Vue::Visible, 0));
+        assert!(etat::existe(d.chemin()));
+        // Le masquage interrompu finit après ce retour : l'état d'origine sert encore.
+        barre.regler_etat(1);
+        barre.cacher();
+        assert_eq!(
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
+            Retour::Rendue
+        );
+        assert_eq!((barre.vue(), barre.etat()), (Vue::Visible, 0));
+        assert!(!etat::existe(d.chemin()));
+    }
+
+    #[test]
+    fn un_explorer_fige_n_est_jamais_interroge() {
+        let d = Dossier::nouveau();
+        let barre = Memoire::nouvelle(0);
+        masquer(&barre, d.chemin(), BUILD, &toujours).unwrap();
+        barre.vue.set(Vue::Figee);
+        barre.questions.set(0);
+        assert!(matches!(
+            rendre(&barre, d.chemin(), SansEtat::Laisser, Acces::Seul),
+            Retour::NonConfirme(_)
+        ));
+        assert_eq!(
+            cacher(&barre, d.chemin(), &toujours),
+            Err(Refus::BarreFigee)
+        );
+        let neuf = Dossier::nouveau();
+        assert_eq!(
+            masquer(&barre, neuf.chemin(), BUILD, &toujours),
+            Err(Refus::BarreFigee)
+        );
+        assert_eq!(barre.questions.get(), 0);
+        assert!(etat::existe(d.chemin()));
+    }
+
+    #[test]
+    fn une_barre_recreee_attend_qu_explorer_reponde() {
+        let d = Dossier::nouveau();
+        let barre = Memoire::nouvelle(0);
+        masquer(&barre, d.chemin(), BUILD, &toujours).unwrap();
+        // Explorer recrée sa barre, visible, sans répondre encore.
+        for (vue, refus) in [
+            (Vue::Absente, Refus::BarreAbsente),
+            (Vue::Figee, Refus::BarreFigee),
+        ] {
+            barre.vue.set(vue);
+            assert_eq!(remasquer(&barre, d.chemin(), &toujours), Err(refus));
+            assert!(etat::existe(d.chemin()));
+        }
+        barre.vue.set(Vue::Visible);
+        barre.etat.set(0);
+        assert_eq!(remasquer(&barre, d.chemin(), &toujours), Ok(()));
+        assert_eq!((barre.vue(), barre.etat()), (Vue::Masquee, 1));
+    }
+
+    #[test]
+    fn un_retour_en_echec_se_redemande_sans_fin() {
+        let echec = Retour::NonConfirme(String::new());
+        let mut echecs = 0;
+        for _ in 0..ECHECS_RAPPROCHES {
+            assert_eq!(echec.nouvel_essai(&mut echecs), Some(PAUSE_COURTE_MS));
+        }
+        for _ in 0..100 {
+            assert_eq!(echec.nouvel_essai(&mut echecs), Some(PAUSE_LONGUE_MS));
+        }
+        for fini in [Retour::Rien, Retour::Rendue] {
+            assert_eq!(fini.nouvel_essai(&mut echecs), None);
+            assert_eq!(echecs, 0);
+        }
+        assert_eq!(
+            Retour::BarreAbsente.nouvel_essai(&mut echecs),
+            Some(PAUSE_LONGUE_MS)
+        );
     }
 }

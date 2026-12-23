@@ -8,6 +8,8 @@ use std::error::Error;
 use std::os::windows::io::{AsHandle, BorrowedHandle, OwnedHandle};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::thread;
+use std::time::Duration;
 
 use abysse_systeme::attente::{Evenement, Guetteur, RACCOURCI, Reveil, Verrou};
 use abysse_systeme::contexte::Contexte;
@@ -16,8 +18,6 @@ use abysse_systeme::processus::ouvrir_pour_attendre;
 
 /// Le temps qu'un garde précédent finisse son retour et lâche le raccourci.
 const ATTENTE_ANCIEN_GARDE_MS: u32 = 5_000;
-const PAUSE_NOUVEL_ESSAI_MS: u32 = 3_000;
-const NOUVEAUX_ESSAIS: u32 = 5;
 
 const USAGE: &str = "Usage : abysse-garde --rendre | --etat | --surveiller <pid>";
 
@@ -76,8 +76,9 @@ fn surveiller(pid: &str) -> Result<ExitCode, Box<dyn Error>> {
     if let Err(e) = &issue {
         filet.noter(&format!("arrêt du garde : {e}"));
         // Sans garde, la barre ne reste pas masquée. Abysse, s'il vit encore, voit cette mort et relance un garde.
-        if filet.etat_enregistre() {
-            filet.rendre(SansEtat::Laisser);
+        let mut echecs = 0;
+        while let Some(ms) = filet.rendre(SansEtat::Laisser).nouvel_essai(&mut echecs) {
+            thread::sleep(Duration::from_millis(ms.into()));
         }
     }
     issue
@@ -97,7 +98,7 @@ fn veiller(
 
     let a_la_fin = Rc::clone(filet);
     let guetteur = Guetteur::creer(Rc::new(move || {
-        a_la_fin.rendre(SansEtat::Laisser);
+        a_la_fin.arreter();
     }))?;
     guetteur
         .enregistrer_raccourci()
@@ -107,15 +108,16 @@ fn veiller(
     }
 
     let mut abysse = abysse;
-    let mut essais = 0;
+    let mut echecs = 0;
     let mut delai = None;
-    if abysse.is_none() {
-        match apres_retour(filet, &mut essais) {
-            Suite::Finir(code) => return Ok(code),
-            Suite::Attendre(d) => delai = d,
-        }
-    }
     loop {
+        // Abysse vivant et masquage voulu : c'est lui qui s'occupe de la barre.
+        if abysse.is_none() || filet.secours().est_signale() {
+            delai = filet.rendre(SansEtat::Laisser).nouvel_essai(&mut echecs);
+            if delai.is_none() && abysse.is_none() {
+                return Ok(ExitCode::SUCCESS);
+            }
+        }
         let objets: Vec<BorrowedHandle<'_>> = abysse.iter().map(AsHandle::as_handle).collect();
         match guetteur.attendre(&objets, delai)? {
             Reveil::Objet(_) => {
@@ -127,37 +129,8 @@ fn veiller(
                 filet.noter("raccourci de secours");
                 filet.rendre(SansEtat::Montrer);
             }
-            Reveil::BarreCreee | Reveil::Delai => {}
+            Reveil::BarreCreee => echecs = 0,
+            Reveil::Delai => {}
         }
-        // Abysse vivant et masquage voulu : c'est lui qui s'occupe de la barre.
-        if abysse.is_some() && !filet.secours().est_signale() {
-            continue;
-        }
-        match apres_retour(filet, &mut essais) {
-            Suite::Finir(code) if abysse.is_none() => return Ok(code),
-            Suite::Finir(_) => delai = None,
-            Suite::Attendre(d) => delai = d,
-        }
-    }
-}
-
-enum Suite {
-    Finir(ExitCode),
-    /// Attendre la barre recréée par Explorer, ou un délai avant un nouvel essai.
-    Attendre(Option<u32>),
-}
-
-fn apres_retour(filet: &Filet, essais: &mut u32) -> Suite {
-    match filet.rendre(SansEtat::Laisser) {
-        retour @ (Retour::Rien | Retour::Rendue) => {
-            *essais = 0;
-            Suite::Finir(code(&retour))
-        }
-        Retour::BarreAbsente => Suite::Attendre(None),
-        Retour::NonConfirme(_) if *essais < NOUVEAUX_ESSAIS => {
-            *essais += 1;
-            Suite::Attendre(Some(PAUSE_NOUVEL_ESSAI_MS))
-        }
-        Retour::NonConfirme(_) => Suite::Finir(ExitCode::FAILURE),
     }
 }

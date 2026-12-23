@@ -163,8 +163,22 @@ try {
                 }
             } finally {
                 # Dernier recours, sans effet si tout s'est bien passé. La fausse barre s'arrête après.
-                & $garde --rendre | Out-Null
-                foreach ($processus in $lances) { if (-not $processus.HasExited) { $processus.Kill() } }
+                $rendue = $false
+                $essais = if ($Vraie) { 10 } else { 1 }
+                for ($i = 0; $i -lt $essais -and -not $rendue; $i++) {
+                    if ($i) { Start-Sleep -Seconds 3 }
+                    & $garde --rendre | Out-Null
+                    $rendue = $LASTEXITCODE -eq 0
+                }
+                foreach ($processus in $lances) {
+                    if ($processus.HasExited) { continue }
+                    # Lui seul réessaie encore : l'arrêter laisserait la vraie barre masquée.
+                    if ($Vraie -and -not $rendue -and $processus.ProcessName -eq 'abysse-garde') {
+                        Write-Output "RETOUR NON CONFIRMÉ : le garde ($($processus.Id)) continue. À la main : $garde --rendre"
+                        continue
+                    }
+                    $processus.Kill()
+                }
             }
             if ($Vraie -and $echecs) { break }
         }

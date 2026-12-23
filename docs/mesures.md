@@ -26,7 +26,7 @@ Trois lectures seules, lancées sans droit administrateur ni paquet MSIX.
 
 ## 2026-12-23 : retour de la barre, sur une fausse barre
 
-`./tools/essai-retour.ps1` : 12 cas réussis sur 12 en 41 s (six cas, pour une origine sans puis avec masquage
+`./tools/essai-retour.ps1` : 12 cas réussis sur 12 en 25 s (six cas, pour une origine sans puis avec masquage
 automatique). Les processus sont les vrais ; seule la barre est une fenêtre d'essai.
 
 ## Reste à mesurer, sur la vraie barre et après accord
@@ -41,4 +41,10 @@ automatique). Les processus sont les vrais ; seule la barre est une fenêtre d'e
 
 - Abysse et le garde tués ensemble : la barre reste invisible jusqu'au prochain lancement d'Abysse, à
   `abysse-garde --rendre` ou au redémarrage d'Explorer.
-- Une barre secondaire apparue après le branchement d'un écran n'est pas masquée.
+- Une barre secondaire apparue après le branchement d'un écran n'est pas masquée. Avec deux barres secondaires ou plus,
+  leur ordre d'empilement peut changer.
+- Abysse figé au milieu d'un masquage : le garde montre la barre tout de suite, mais ne confirme le retour qu'à la fin
+  d'Abysse. Il réessaie toutes les 15 s d'ici là.
+- Un garde qui réessaie encore garde sa place : un nouveau `--masquer-barre` peut être refusé, et `--quitter` peut
+  répondre qu'Abysse ne répond pas.
+- Abysse lancé en administrateur : la recréation de la barre par Explorer pourrait ne pas être signalée. Non essayé.

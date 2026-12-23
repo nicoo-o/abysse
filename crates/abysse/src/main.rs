@@ -6,7 +6,7 @@ use std::error::Error;
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use abysse_systeme::attente::{Evenement, Verrou};
+use abysse_systeme::attente::{Evenement, Guetteur, Verrou};
 use abysse_systeme::contexte::Contexte;
 use abysse_systeme::filet::{Filet, Retour, SansEtat};
 use abysse_systeme::{build_windows, est_windows_11};
@@ -65,7 +65,11 @@ fn demarrer(masquer: bool) -> Result<(), Box<dyn Error>> {
     let filet = Rc::new(Filet::ouvrir(&contexte, "abysse")?);
 
     // Reprise : ce qu'une session précédente a laissé se rend avant tout.
-    match filet.rendre(SansEtat::Laisser) {
+    let a_la_fin = Rc::clone(&filet);
+    let guetteur = Guetteur::creer(Rc::new(move || {
+        a_la_fin.arreter();
+    }))?;
+    match masquage::rendre_jusqu_au_bout(&filet, &guetteur, SansEtat::Laisser)? {
         Retour::Rien => {}
         retour => println!("Reprise : {retour}"),
     }
@@ -74,5 +78,5 @@ fn demarrer(masquer: bool) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     filet.secours().effacer()?;
-    masquage::tenir(&contexte, &filet, &quitter)
+    masquage::tenir(&contexte, &filet, &quitter, &guetteur)
 }

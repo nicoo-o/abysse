@@ -3,9 +3,7 @@
 //! Cacher = `WS_EX_LAYERED | WS_EX_TRANSPARENT` avec une opacité nulle. Jamais `ShowWindow(SW_HIDE)`,
 //! qu'Explorer annule.
 
-#[cfg(not(feature = "barre-factice"))]
-use windows::Win32::Foundation::LPARAM;
-use windows::Win32::Foundation::{COLORREF, HWND};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow,
 };
@@ -13,13 +11,17 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Shell::{ABM_GETSTATE, ABM_SETSTATE, APPBARDATA, SHAppBarMessage};
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GWL_EXSTYLE, GetLayeredWindowAttributes, GetWindowLongPtrW, IsHungAppWindow,
-    LWA_ALPHA, SetLayeredWindowAttributes, SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+    LWA_ALPHA, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, SetLayeredWindowAttributes,
+    SetWindowLongPtrW, WM_NULL, WS_EX_LAYERED, WS_EX_TRANSPARENT,
 };
 use windows::core::{HSTRING, PCWSTR};
 
 use crate::contexte::Contexte;
 
 pub use windows::Win32::UI::Shell::ABS_AUTOHIDE as MASQUAGE_AUTO;
+
+/// Une barre qui met plus de temps à répondre est traitée comme figée.
+const REPONSE_MS: u32 = 300;
 
 const STYLES: isize = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
 
@@ -112,9 +114,26 @@ fn changer_styles(hwnd: HWND, styles: isize) {
     unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, styles) };
 }
 
+/// Changer un style ou l'état de la barre attend la réponse d'Explorer, sans délai possible : on vérifie donc avant
+/// qu'il répond. `IsHungAppWindow` seul ne voit un blocage qu'après cinq secondes.
 fn est_figee(hwnd: HWND) -> bool {
     // SAFETY: simple question à Windows sur un handle, valide ou non.
-    unsafe { IsHungAppWindow(hwnd) }.as_bool()
+    if unsafe { IsHungAppWindow(hwnd) }.as_bool() {
+        return true;
+    }
+    // SAFETY: message vide, sans paramètre ni résultat, avec un délai.
+    let reponse = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_NULL,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            REPONSE_MS,
+            None,
+        )
+    };
+    reponse.0 == 0
 }
 
 fn regler_opacite(hwnd: HWND, opacite: u8) {
@@ -132,10 +151,14 @@ fn opacite(hwnd: HWND) -> Option<u8> {
 
 impl Barre for BarreFenetres {
     fn vue(&self) -> Vue {
-        if self.principale().is_none() {
+        let Some(principale) = self.principale() else {
+            return Vue::Absente;
+        };
+        let fenetres = self.fenetres();
+        // Explorer a pu mourir entre les deux lectures : une liste vide passerait pour une barre visible.
+        if !fenetres.contains(&principale) {
             return Vue::Absente;
         }
-        let fenetres = self.fenetres();
         if fenetres.iter().any(|&f| est_figee(f)) {
             return Vue::Figee;
         }
@@ -177,8 +200,12 @@ impl Barre for BarreFenetres {
 
     fn montrer(&self) {
         for hwnd in self.fenetres() {
+            if est_figee(hwnd) {
+                continue;
+            }
+            // Lus après l'attente ci-dessus : Explorer a pu les changer pendant ce temps.
             let actuels = styles(hwnd);
-            if est_figee(hwnd) || actuels & STYLES == 0 {
+            if actuels & STYLES == 0 {
                 continue;
             }
             // Opaque d'abord : si le retrait des styles échouait, la barre se verrait quand même.
