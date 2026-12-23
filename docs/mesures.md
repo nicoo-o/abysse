@@ -29,10 +29,16 @@ Trois lectures seules, lancées sans droit administrateur ni paquet MSIX.
 `./tools/essai-retour.ps1` : 12 cas réussis sur 12 en 25 s (six cas, pour une origine sans puis avec masquage
 automatique). Les processus sont les vrais ; seule la barre est une fenêtre d'essai.
 
+## 2026-12-23 : retour de la vraie barre, build 26300
+
+`./tools/essai-retour.ps1 -Vraie`, panneau Terminal : 6 cas réussis sur 6 en 9 s, une barre, origine 1. Après l'essai,
+une lecture faite sans le code d'Abysse donne le style étendu `0x88` : ni `WS_EX_LAYERED` ni `WS_EX_TRANSPARENT`. Aucun
+processus ni fichier d'état ne reste. Chaque masquage a duré environ une seconde ou moins : sa tenue n'est pas mesurée.
+
 ## Reste à mesurer, sur la vraie barre et après accord
 
-- la barre d'origine revient dans les six cas ;
-- la barre rendue transparente le reste sur ce build ;
+- les six cas avec une origine sans masquage automatique (état 0) ;
+- la barre rendue transparente le reste dans la durée sur ce build ;
 - elle revient, ou non, par-dessus une fenêtre au premier plan ;
 - l'espace réservé reste, ou non, après une mort sans `ABM_REMOVE` ;
 - l'écriture de la luminosité, à la valeur déjà en place.

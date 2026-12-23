@@ -3,10 +3,10 @@
 ## État actuel (2026-12-23)
 
 - Phase 1 codée : état d'origine, garde, reprise et masquage (`abysse --masquer-barre`, éteint par défaut). Les six cas
-  de retour passent sur une **fausse barre** ; la vraie n'a jamais été touchée.
+  de retour passent sur une fausse barre et sur la **vraie**, avec son masquage automatique d'origine (état 1).
 - Identité des fenêtres, musique et luminosité sont lisibles : `docs/mesures.md`.
-- **Suite : accord de l'auteur, puis `tools/essai-retour.ps1 -Vraie` dans le panneau Terminal.** La phase 1 n'est pas
-  terminée avant cela. Les mesures qui restent sont listées dans `docs/mesures.md`.
+- **Suite : les mesures qui restent sur la vraie barre, listées dans `docs/mesures.md`.** Chacune demande l'accord de
+  l'auteur, car l'essai déjà accordé ne couvrait que les six cas.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
   2.1.355 de l'application donne bien Sonnet 5.6.
 
