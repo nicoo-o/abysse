@@ -94,7 +94,7 @@ une fois, de 70 à 60 %, sur secteur et sans droit administrateur.
   70 environ 2 s plus tard, sans palier intermédiaire. Réglages d'affichage du mode d'alimentation inchangés.
 - Retour assuré par un second processus, `--filet`, essayé avant la baisse, à 70 % : entrée fermée sans « rendu », il
   réécrit l'origine, même si sa sortie est fermée aussi ; avec « rendu », il ne touche à rien.
-- **Portée** : ce sont des valeurs annoncées par Windows. La baisse vue à l'œil reste à confirmer par l'auteur.
+- L'auteur a vu l'écran s'assombrir : la valeur annoncée par Windows change bien l'écran.
 - Non essayé : l'essai tué pendant la baisse, l'essai et le filet tués ensemble (la luminosité resterait basse, les
   touches du clavier la remontent), un passage secteur ou batterie pendant la baisse.
 

@@ -9,7 +9,7 @@
 - Espace réservé en bord d'écran : Windows le rend seul en moins de 0,3 s si le programme est tué
   (`tools/mesure-espace.ps1`). Le garde n'a rien à faire pour un Abysse mort ; un Abysse figé reste à essayer.
 - Identité des fenêtres, musique et luminosité sont lisibles ; la luminosité s'écrit aussi sans administrateur
-  (70, 60, puis 70 %, annoncés par Windows) : `docs/mesures.md`.
+  (70, 60, puis 70 %, baisse vue par l'auteur) : `docs/mesures.md`.
 - **Suite : les mesures qui restent, listées dans `docs/mesures.md`.** Chacune demande l'accord de
   l'auteur : les accords déjà donnés ne couvrent que les six cas, avec les deux réglages, la minute de masquage,
   l'espace réservé, la réécriture de la luminosité en place et une baisse de 10 points pendant 2 s.
