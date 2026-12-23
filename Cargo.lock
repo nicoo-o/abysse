@@ -10,6 +10,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "abysse-garde"
+version = "0.1.0"
+dependencies = [
+ "abysse-systeme",
+]
+
+[[package]]
 name = "abysse-systeme"
 version = "0.1.0"
 dependencies = [
