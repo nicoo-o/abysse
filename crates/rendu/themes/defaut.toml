@@ -27,8 +27,8 @@ point = 3           # pas des chiffres en points, 0 à 4 : 0, heure écrite dans
 ombre = 16          # écart type du flou de l'ombre des surfaces, 0 à 32
 chute = 8           # de combien l'ombre descend sous sa surface, 0 à 32
 grille = 6          # pas des points gravés dans le verre, 0 à 16 : 0, verre lisse
-# Les trois mesures suivantes ne valent que dans les images d'essai. À l'écran, Windows impose son flou, d'un écart type
-# d'environ 20, et refuse de déformer le fond (`docs/mesures.md`).
+# Les trois mesures suivantes valent dans les images et avec le vrai verre, éteint par défaut. Sans lui, Windows impose
+# son flou, d'un écart type d'environ 20, et refuse de déformer le fond (`docs/mesures.md`).
 flou = 7            # écart type du flou derrière les surfaces, 0 à 60
 bord = 26           # largeur de la bande où le verre se courbe, 0 à 32
 refraction = 44     # décalage du fond au ras du contour, 0 à 48 : 0, verre plat
@@ -50,7 +50,7 @@ lueur = 0           # de la lueur derrière l'icône active, 0 à 1
 ombre = 0.3         # de l'ombre des surfaces, 0 à 1
 monochrome = 1      # 0 : icônes en couleurs, 1 : icônes ramenées à l'encre et à la tuile
 grille = 0.12       # des points gravés, 0 à 1
-# Images d'essai seulement, comme `flou` :
+# Images et vrai verre seulement, comme `flou` :
 reflet = 0.95       # de la lumière qui suit le contour, 0 à 1
 dispersion = 0.1    # écart entre le rouge et le bleu, en part de `refraction`, 0 à 1
 saturation = 0.25   # couleur ajoutée à celle du fond, 0 à 1

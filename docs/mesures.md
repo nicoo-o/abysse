@@ -155,13 +155,73 @@ voisins des bandes noires et blanches. « Écart » : différence de couleur ent
 
 - Témoin, au second lancement : le même décalage sur une simple couleur est accepté. Le refus vient donc du fond, pas de
   notre description de l'effet. La carte de déplacement, elle, est refusée même sur une couleur.
-- Conséquence : par Composition, le verre à l'écran n'a ni fond déformé au bord, ni loupe, ni couleurs séparées. Ces
-  trois effets n'existent que sur les images. La liste des effets admis ne contient pas la carte de déplacement :
+- Conséquence : par Composition seule, le verre à l'écran n'a ni fond déformé au bord, ni loupe, ni couleurs séparées.
+  Cela ne vaut que pour Composition : la capture de l'écran y arrive, voir la section suivante. La liste des effets admis
+  ne contient pas la carte de déplacement :
   <https://learn.microsoft.com/windows/apps/develop/composition/composition-effects>.
 - Le mode `flou` rejoué le même jour donne les mêmes constats. L'écart type du flou de Windows, lu sur cette capture
   entre le rouge et le vert, est d'environ 20 DIP. Il ne se règle pas ; le thème choisi en demande 7.
-- Non essayé : la saturation par un effet de Composition, un autre build de Windows, et la capture continue de l'écran
-  suivie de notre propre dessin, qui contredit « au repos, rien ne tourne ».
+- Non essayé : la saturation par un effet de Composition, un autre build de Windows.
+
+## 2026-12-23 : vrai verre par capture de l'écran, build 26300
+
+`cargo run --release -p abysse-rendu --example capture` : `Windows.Graphics.Capture` lit l'écran sans notre fenêtre, puis
+Direct2D floute, sature, déforme et sépare les couleurs, avec les valeurs du thème. Verre de 680 × 160 DIP devant une mire à
+nous, à 150 %, sur un écran de 2560 × 1600.
+
+| Mesure | Résultat |
+|---|---|
+| Fond déformé à 6 DIP du bord | oui, écart de 85 sur 255 avec le verre plat ; 160 avec `flou=1.5` |
+| Fond au centre et à partir de 24 DIP du bord | inchangé, écart 0 |
+| Verres dessinés au repos | 0, sur quatre repos de 9 s |
+| Verres dessinés quand la mire glisse | 49 à 56 par seconde pour 62 demandés |
+| Retard du verre sur la mire, qui avance de 2 DIP par trame | le plus souvent 1 trame (11 relevés sur 18), de 0 à 2 |
+| Processeur, en part d'un cœur | 0 à 10 % au repos selon les lancements, 20 à 24 % en mouvement |
+| Carte graphique (3D) | 0 % au repos ; en mouvement, 1 à 2 % pour l'essai et autant pour `dwm` |
+| Mémoire privée de l'essai | 81 à 85 Mo, mire et socle compris |
+
+- Exclusion : `IDisplayGraphicsCaptureSession.SetWindowExclusionList` retire notre fenêtre de notre seule capture ; une
+  capture GDI montre bien le verre. L'interface est
+  [documentée](https://learn.microsoft.com/uwp/api/windows.graphics.capture.idisplaygraphicscapturesession.setwindowexclusionlist?view=winrt-28000),
+  mais marquée expérimentale dans le SDK 26100 : la demander, et garder un repli.
+- Repli : `WDA_EXCLUDEFROMCAPTURE` marche aussi, mais le verre disparaît alors de toutes les captures et des partages
+  d'écran. Sans exclusion, le verre se filme lui-même et se redessine sans fin. Les options `affinite` et `aucune` qui l'ont
+  montré ont disparu avec le premier essai.
+- La bordure jaune de Windows autour de l'écran capturé s'enlève (`IsBorderRequired`, accepté).
+- **Piège** : la fenêtre exclue compte quand même dans les zones changées. Chaque dessin du verre rappelle donc le
+  suivant : 47 à 60 dessins par seconde au repos. Il faut comparer le morceau d'écran au précédent, et ne dessiner que s'il
+  a changé.
+- **Au repos, rien n'est dessiné, mais l'essai se réveille encore** : environ 30 images par seconde arrivent dès que quelque
+  chose bouge ailleurs sur l'écran. Origine probable, un programme animé ouvert à côté ; pas isolée.
+- Le retard est lu sur des captures de l'écran, au DIP près, à quatre moments différents de la trame de 16 ms. Un premier
+  essai lisait toujours au même moment et donnait un retard trop favorable (0 le plus souvent).
+- Le processeur en mouvement comprend l'animation de la mire et la lecture des relevés : le verre seul coûte moins.
+- La réfraction du thème (44) dépasse la bande courbée (26) : presque sans flou, un trait proche du bord se voit deux fois.
+  Le flou de 7 le cache.
+- Non essayé : bureau entièrement immobile, vidéo ou jeu derrière le verre, plein écran, contenu protégé, HDR, second écran,
+  changement d'écran, perte de carte pendant la capture, batterie, plusieurs verres, durée longue.
+
+### Intégré au socle
+
+`capture` passe maintenant par `Oeil` et `Fond`, et `socle -- verre` demande le même verre.
+
+| Mesure | Résultat |
+|---|---|
+| `capture duree=9` | réussi : écart de 85 à 6 DIP du bord, 0 au centre, 0 après le mouvement |
+| Verres dessinés | 0 sur deux repos de 9 s ; 50 par seconde en mouvement |
+| Processeur, en part d'un cœur | 5,7 et 2,4 % au repos (422 et 275 réveils), 18,7 % en mouvement |
+| `socle -- verre`, deux fois, et `verre clair echelle=100` | vrai verre, 0 pixel changé par la recréation, 0 image au repos |
+| `verre uni`, `verre economie`, `verre contraste` | couleur unie, aucun verre |
+| `verre logiciel`, et sans option | flou de Windows |
+| Build pris pour inconnu (liste changée le temps de l'essai) | verre affiché par `WDA_EXCLUDEFROMCAPTURE`, absent des captures |
+
+- **Piège** : Windows oublie en silence d'exclure une fenêtre cachée au moment où la capture s'ouvre. Le verre se voyait
+  alors lui-même (153 652 pixels changés). `Oeil::ouvrir` refuse donc une fenêtre cachée ; la cacher et la remontrer
+  ensuite ne casse rien.
+- Avec le repli, les deux essais s'arrêtent en le disant : leurs captures ne voient pas le verre, seul l'œil peut juger.
+- Relevé par relecture, pas par un essai : cacher la fenêtre n'arrête pas la capture, il faut lâcher l'`Oeil` ; la lecture
+  du morceau d'écran attend la carte graphique, donc un jeu qui la sature pourrait ralentir l'interface ; une capture que
+  Windows arrêterait seul laisserait un verre figé.
 
 ## 2026-12-23 : socle de rendu, build 26300
 

@@ -25,12 +25,13 @@
   directions.
 - Phase 2, point 6 fait : l'auteur a choisi la variante **Équilibré** (`melange`) ; ses valeurs sont celles de
   `defaut.toml`.
-- **Limite mesurée** : à l'écran, Windows refuse de déformer le fond, et son flou est plus fort que sur les images
-  (environ 20 DIP au lieu de 7, non réglable). La déformation, la loupe et les couleurs séparées n'existent que sur
-  les images (`docs/mesures.md`).
-- **À décider par l'auteur** : garder le verre sans déformation, ou étudier la capture continue de l'écran ; et
-  l'accord pour supprimer les thèmes non retenus.
-- **Suite : point 7**, une fois le verre décidé. Les autres essais qui restent sont dans `docs/mesures.md`. Les accords
+- **Vrai verre dans le socle, sur décision de l'auteur** : `Oeil` capture l'écran sans notre fenêtre, `Fond` y taille un
+  verre aux valeurs du thème. Éteint tant que personne n'ouvre d'`Oeil` ; à la moindre erreur, le flou de Windows revient.
+  Essais `socle -- verre` et `capture` (`docs/mesures.md`). `abysse` ne s'en sert pas encore.
+- **Reste ouvert** : au repos, 0 verre dessiné, mais la capture réveille le programme quand autre chose bouge à l'écran
+  (2,4 et 5,7 % d'un cœur mesurés, pour un objectif de 0,1 %). À régler avant d'allumer l'option pour la vraie barre.
+- **À décider par l'auteur** : l'accord pour supprimer les thèmes non retenus.
+- **Suite : point 7.** Les autres essais qui restent sont dans `docs/mesures.md`. Les accords
   donnés pour la phase 1 valaient pour ses essais : un nouveau masquage de la vraie barre ou un nouveau redémarrage
   d'Explorer se redemande.
 - Non vérifié : le passage à Opus en mode plan (`opusplan`). La CLI 2.1.319 donne Sonnet 5.5 au lieu de 5.6 ; la
@@ -114,6 +115,7 @@ Plan détaillé validé le 2026-12-23. Rien ici ne touche à la barre de Windows
 | Fil | Un seul fil d'interface, STA, avec `DispatcherQueue`, sur la boucle existante de `Guetteur` |
 | DPI | `SetProcessDpiAwarenessContext` (par moniteur v2), première ligne de `main` ; mesures du thème en DIP |
 | Fond | Flou, sinon couleur unie du thème si transparence coupée, économie d'énergie ou contraste élevé |
+| Vrai verre | Option éteinte par défaut : `Windows.Graphics.Capture` puis effets Direct2D ; flou de Windows en repli |
 | Texte | DirectWrite, anticrénelage en niveaux de gris (fond transparent) |
 | Mouvements | Animations Composition seulement ; aucun si Windows les coupe |
 | Dépendances nouvelles | `windows-future` et `windows-numerics` (types déjà tirés par `windows`) ; `toml` 1, avec les seules features de lecture. Les PNG passent par WIC |
@@ -135,7 +137,9 @@ Nouvelle crate `crates/rendu` (`abysse-rendu`) :
 | `src/atelier.rs` | Compositeur, file du fil d'interface et périphériques ; recréation, compteur d'images, arrêt |
 | `src/fenetre.rs` | Fenêtre sans bordure, DPI, cible Composition |
 | `src/surface.rs` | `BeginDraw` et `EndDraw`, décalage, effacement, échelle |
-| `src/fond.rs` | Flou ou uni, découpe arrondie |
+| `src/fond.rs` | Vrai verre, flou ou uni, découpe arrondie |
+| `src/oeil.rs` | Capture de l'écran sans la fenêtre du verre |
+| `src/vitre.rs` | Vrai verre : effets Direct2D sur le morceau d'écran capturé, lumière du bord |
 | `src/chiffres.rs` | Chiffres en matrice de points ; logique pure |
 | `src/maquette.rs` | Dock et barre à partir de données d'exemple ; passera dans `dock` et `barre` ensuite |
 | `src/icones.rs` | Icône d'application (`IShellItemImageFactory`) |
@@ -206,8 +210,8 @@ de fenêtre de `crates/systeme/examples/fausse_barre.rs`.
    - **Fait : `melange`, dit Équilibré.** Mêmes formes, même code ; seules des valeurs changent : `melange` (équilibré),
      `melange-trame` (verre plus laiteux, grille plus visible, vers Nothing), `melange-couleur` (icônes en couleurs, grille
      discrète, vers macOS).
-   - Essai de la déformation (`fonds -- deformation`, `examples/commun/effet.rs`) : refusée par Windows. `flou`,
-     `refraction` et `dispersion` ne règlent donc que les images. `saturation` à l'écran n'est pas essayée.
+   - Essai de la déformation (`fonds -- deformation`, `examples/commun/effet.rs`) : refusée par Composition. `flou`,
+     `refraction` et `dispersion` ne règlent donc que les images et le vrai verre, qui passe par la capture de l'écran.
    - Les thèmes non retenus restent jusqu'à l'accord de l'auteur.
 7. **Mouvements** : `abysse --demonstration` montre dock et barre factices, jamais actifs, au-dessus du bureau :
    apparition, survol, lancement, ouverture, fermeture, enchaînés au clavier. Fermeture par `--quitter`, le raccourci de

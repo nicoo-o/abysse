@@ -4,13 +4,14 @@
 //!
 //! Options, qui remplacent ce que dit Windows sans rien y changer : `clair`, `sombre`, `uni` (transparence coupée),
 //! `contraste`, `economie`, `logiciel` (rendu par le processeur), `echelle=150`, et `capture=<préfixe>` pour garder
-//! les deux images.
+//! les deux images. `verre` demande le vrai verre, éteint par défaut, à la place du flou de Windows.
 //!
 //! Couleurs, rayon et police viennent du thème en vigueur (`theme.toml`, sinon celui par défaut).
 //!
 //! La mire reste quelques secondes devant les autres fenêtres, sans prendre le focus, puis tout se ferme seul.
 //! L'essai échoue si un trait d'un pixel n'est pas net, si l'image diffère après la recréation, ou si quelque chose
-//! se redessine au repos.
+//! se redessine au repos. Avec `verre`, il échoue aussi si le vrai verre manque alors que Windows permet la
+//! transparence et que la carte graphique dessine.
 
 mod commun;
 
@@ -23,6 +24,7 @@ use abysse_rendu::apparence::{Apparence, Veilleur};
 use abysse_rendu::atelier::Atelier;
 use abysse_rendu::fenetre::{Echelle, Fenetre, declarer_dpi};
 use abysse_rendu::fond::Fond;
+use abysse_rendu::oeil::Oeil;
 use abysse_rendu::surface::Surface;
 use abysse_rendu::theme::Theme;
 use abysse_systeme::attente::{Evenement, Guetteur, Reveil};
@@ -34,12 +36,14 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_MEASURING_MODE_NATURAL, IDWriteTextFormat,
 };
-use windows::core::{HSTRING, Result, w};
+use windows::core::{Error, HSTRING, Result, w};
 
 use commun::{Capture, Resultat, centrer};
 
 /// Le temps que DWM compose le fond, fondu d'apparition compris.
 const AVANT_CAPTURE: Duration = Duration::from_secs(2);
+/// Le temps que la fenêtre disparaisse vraiment.
+const CACHEE: Duration = Duration::from_millis(300);
 /// Le temps de regarder le résultat.
 const APRES_CAPTURE: Duration = Duration::from_secs(2);
 
@@ -70,6 +74,7 @@ struct Options {
     contraste: bool,
     economie: bool,
     logiciel: bool,
+    verre: bool,
     echelle: Option<Echelle>,
     capture: Option<String>,
 }
@@ -85,6 +90,7 @@ impl Options {
                 None if mot == "contraste" => options.contraste = true,
                 None if mot == "economie" => options.economie = true,
                 None if mot == "logiciel" => options.logiciel = true,
+                None if mot == "verre" => options.verre = true,
                 Some(("echelle", pourcent)) => {
                     let pourcent: u32 = pourcent.parse()?;
                     if !(100..=300).contains(&pourcent) {
@@ -115,6 +121,9 @@ struct Scene {
     motif: Surface,
     contenu: Surface,
     fond: Fond,
+    /// Il regarde ce que le vrai verre recouvre. Lâché avant de recréer l'atelier.
+    oeil: Option<Oeil>,
+    arrivee: Arc<Evenement>,
     // Créée après la mire, donc devant elle.
     verre: Fenetre,
     mire: Fenetre,
@@ -159,6 +168,8 @@ impl Scene {
             motif,
             contenu,
             fond,
+            oeil: None,
+            arrivee: Arc::new(Evenement::anonyme()?),
             verre,
             mire,
             format,
@@ -191,6 +202,64 @@ impl Scene {
         (self.echelle, self.zone) = (e, zone);
         self.dessiner(atelier)?;
         Ok(())
+    }
+
+    /// Pose le vrai verre demandé là où la fenêtre se trouve. La fenêtre doit être montrée.
+    fn vitrer(&mut self, atelier: &Atelier) -> Result<()> {
+        if self.options.verre
+            && let Err(erreur) = self.poser_le_verre(atelier)
+        {
+            self.rendre_le_flou(&erreur)?;
+        }
+        Ok(())
+    }
+
+    fn poser_le_verre(&mut self, atelier: &Atelier) -> Result<()> {
+        // L'ancien d'abord : il remet la fenêtre dans les captures, ce qui défairait le réglage du nouveau.
+        self.oeil = None;
+        self.oeil = Oeil::ouvrir(atelier, &self.verre, &self.apparence, &self.arrivee)?;
+        self.fond.vitrer(
+            atelier,
+            &self.verre,
+            self.oeil.as_ref(),
+            &self.theme,
+            self.echelle,
+        )
+    }
+
+    /// Suit ce qui bouge derrière le verre.
+    fn refleter(&mut self, atelier: &Atelier) -> Result<()> {
+        self.arrivee.effacer()?;
+        let Some(oeil) = &self.oeil else {
+            return Ok(());
+        };
+        if let Some(vue) = oeil.regarder()? {
+            self.fond.refleter(atelier, &vue)?;
+        }
+        Ok(())
+    }
+
+    fn rendre_le_flou(&mut self, erreur: &Error) -> Result<()> {
+        println!("vrai verre refusé, flou de Windows rendu : {erreur}");
+        self.oeil = None;
+        self.fond.devitrer()
+    }
+
+    fn decrire_le_fond(&self) -> String {
+        if self.fond.est_vitre() {
+            let cache = self.oeil.as_ref().is_some_and(Oeil::cache_des_captures);
+            let suite = if cache {
+                ", absent des captures d'écran"
+            } else {
+                ""
+            };
+            return format!("vrai verre{suite}");
+        }
+        match self.fond.refus_du_flou() {
+            Some(erreur) => format!("uni, flou refusé ({erreur})"),
+            None if self.apparence.fond_flou() => "flou".to_owned(),
+            None => "uni".to_owned(),
+        }
     }
 
     fn dessiner(&self, atelier: &Atelier) -> Result<()> {
@@ -331,17 +400,26 @@ fn vivre(
             atelier.gpu().perte().as_handle(),
             changement.as_handle(),
             veilleur.registre().as_handle(),
+            scene.arrivee.as_handle(),
         ];
         match guetteur.attendre(&objets, Some(u32::try_from(reste.as_millis())?))? {
             Reveil::Objet(0) => {
+                scene.oeil = None;
                 atelier.recreer()?;
                 scene.generation += 1;
                 // Tout, et pas seulement le dessin : la perte a pu interrompre un changement de taille.
                 scene.disposer(atelier)?;
+                scene.vitrer(atelier)?;
+            }
+            Reveil::Objet(3) => {
+                if let Err(erreur) = scene.refleter(atelier) {
+                    scene.rendre_le_flou(&erreur)?;
+                }
             }
             Reveil::Objet(_) => {
                 scene.apparence = scene.options.imposer(veilleur.lire()?);
                 scene.disposer(atelier)?;
+                scene.vitrer(atelier)?;
             }
             Reveil::Raccourci | Reveil::BarreCreee => {}
             Reveil::Delai => return Ok(()),
@@ -359,6 +437,18 @@ fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
     scene.disposer(atelier)?;
     scene.mire.montrer();
     scene.verre.montrer();
+    scene.vitrer(atelier)?;
+    // Une barre se cache et revient : le verre ne doit pas se mettre à se voir lui-même.
+    scene.verre.cacher();
+    vivre(
+        CACHEE,
+        guetteur,
+        atelier,
+        &mut veilleur,
+        &changement,
+        &mut scene,
+    )?;
+    scene.verre.montrer();
 
     println!(
         "build {:?}, échelle {} %, rendu {}",
@@ -372,11 +462,6 @@ fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
     );
     println!("Windows : {lue:?}");
     println!("essai   : {:?}", scene.apparence);
-    match scene.fond.refus_du_flou() {
-        Some(erreur) => println!("fond    : uni, flou refusé ({erreur})"),
-        None if scene.apparence.fond_flou() => println!("fond    : flou"),
-        None => println!("fond    : uni"),
-    }
 
     vivre(
         AVANT_CAPTURE,
@@ -386,6 +471,7 @@ fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
         &changement,
         &mut scene,
     )?;
+    println!("fond    : {}", scene.decrire_le_fond());
     let avant = scene.capturer("avant")?;
     let images = atelier.images();
 
@@ -412,6 +498,9 @@ fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
         &mut scene,
     )?;
     let au_repos = atelier.images() - images;
+    let vitre = scene.fond.est_vitre();
+    let vitre_attendue =
+        scene.options.verre && scene.apparence.fond_flou() && !atelier.gpu().est_logiciel();
 
     let ecarts = [&avant, &apres].map(|capture| scene.ecart_des_traits(capture));
     let temoins = [&avant, &apres].map(|capture| scene.temoin(capture));
@@ -420,10 +509,18 @@ fn essayer(guetteur: &Guetteur, atelier: &mut Atelier) -> Resultat<()> {
     println!("témoin : {temoins:?}, {} recréation(s)", scene.generation);
     println!("pixels différents hors du témoin : {differences}");
     println!("images : {redessinees} pour la recréation, {au_repos} au repos");
+    println!("fond à la fin : {}", scene.decrire_le_fond());
 
+    if scene.oeil.as_ref().is_some_and(Oeil::cache_des_captures) {
+        return Err("le verre est caché des captures : seul l'œil peut juger".into());
+    }
     let net = ecarts.iter().all(|ecart| *ecart <= 2);
-    let recree = temoins == [[255, 0, 0], [0, 255, 0]] && differences == 0 && redessinees == 2;
-    if !(net && recree && au_repos == 0) {
+    // La mire et le contenu, puis le verre et sa lumière. Le verre peut se dessiner deux fois : devant l'ancienne mire,
+    // puis devant la nouvelle.
+    let dessins = if vitre_attendue { 4..=5 } else { 2..=2 };
+    let recree =
+        temoins == [[255, 0, 0], [0, 255, 0]] && differences == 0 && dessins.contains(&redessinees);
+    if !(net && recree && au_repos == 0 && vitre == vitre_attendue) {
         return Err("essai raté : voir les mesures".into());
     }
     println!("essai réussi");

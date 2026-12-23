@@ -115,11 +115,21 @@ impl Surface {
         echelle: Echelle,
         dessin: impl FnOnce(&ID2D1DeviceContext) -> Result<()>,
     ) -> Result<()> {
-        let issue = self.ouvrir_et_peindre(echelle, dessin);
-        if issue.is_ok() {
-            atelier.compter_image();
-        }
-        atelier.gpu().absorber_perte(issue)
+        atelier
+            .gpu()
+            .absorber_perte(self.dessiner_ou_echouer(atelier, echelle, dessin))
+    }
+
+    /// Comme `dessiner`, mais rend aussi la perte de la carte, pour qui doit savoir si l'image est vraiment là.
+    pub(crate) fn dessiner_ou_echouer(
+        &self,
+        atelier: &Atelier,
+        echelle: Echelle,
+        dessin: impl FnOnce(&ID2D1DeviceContext) -> Result<()>,
+    ) -> Result<()> {
+        self.ouvrir_et_peindre(echelle, dessin)?;
+        atelier.compter_image();
+        Ok(())
     }
 
     fn ouvrir_et_peindre(

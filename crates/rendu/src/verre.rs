@@ -1,7 +1,7 @@
-//! Verre liquide des images d'essai : le fond se courbe près des bords, un trait de lumière en suit le contour.
+//! Verre liquide : le fond se courbe près des bords, un trait de lumière en suit le contour.
 //!
-//! Calculé point par point sur le processeur, donc réservé au mode photo : à l'écran, c'est le compositeur de
-//! Windows qui détient le fond, et rien ne prouve encore qu'il le laisse déformer.
+//! `refracter` calcule point par point sur le processeur, donc seulement pour le mode photo. À l'écran, `vitre` fait le
+//! même effet sur la carte graphique, avec la forme, la courbure et la lumière d'ici.
 
 /// Direction d'où vient la lumière : le haut gauche.
 const LUMIERE: (f32, f32) = (
@@ -40,7 +40,7 @@ pub struct Lentille {
 
 impl Forme {
     /// Distance du centre d'un pixel au contour, positive dedans, et direction qui sort par le plus court chemin.
-    fn contour(&self, x: i32, y: i32) -> (f32, (f32, f32)) {
+    pub fn contour(&self, x: i32, y: i32) -> (f32, (f32, f32)) {
         let demi = (self.largeur as f32 / 2.0, self.hauteur as f32 / 2.0);
         let rayon = self.rayon.min(demi.0).min(demi.1).max(0.0);
         let ecart = (
@@ -65,7 +65,7 @@ impl Forme {
     }
 
     /// Bande courbée ramenée à la demi-épaisseur : au-delà, les deux bords se croiseraient en une couture au milieu.
-    fn bande(&self, bord: f32) -> f32 {
+    pub fn bande(&self, bord: f32) -> f32 {
         bord.min(self.largeur.min(self.hauteur) as f32 / 2.0)
     }
 
@@ -170,7 +170,7 @@ pub fn eclairer(
 }
 
 /// Pente du verre : nulle au-delà de `bord`, elle monte jusqu'à 1 au ras du contour comme le flanc d'une goutte.
-fn courbure(distance: f32, bord: f32) -> f32 {
+pub fn courbure(distance: f32, bord: f32) -> f32 {
     if bord <= 0.0 {
         return 0.0;
     }

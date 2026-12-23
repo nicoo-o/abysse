@@ -17,6 +17,10 @@ Lus le 22 et le 23 décembre 2026.
   les autres programmes, remplacement des dialogues Ouvrir/Enregistrer, raccourci de secours qui ramène Explorer,
   installation par utilisateur sans service ni pilote. Ses pièges sont décrits dans `docs/problemas-conhecidos.md`,
   `docs/janelas-windows-mac.md`, `docs/estudo-bandeja.md` et `docs/defender-falso-positivo.md` de son dépôt.
+- **Leur verre**, relu le 23 décembre (Muelle `b12a60d`) : glass-dock capture l'écran et les fenêtres derrière lui
+  (`SECURITY.md`, l. 31), source non publiée. WacOS capture aussi, fenêtre par fenêtre, puis déforme sur la carte. Muelle ne
+  déforme rien : flou de Windows, teinte et reflets au bord qui imitent un verre courbé (`apps/dock/src/gfx/backdrop.rs`,
+  `apps/dock/src/scene.rs`, `CHANGELOG.md` l. 2371).
 - **glass-dock** : loupe, verre liquide, centre de contrôle, menu d'applications, premier lancement.
 
 ## Pièges retenus
@@ -30,6 +34,8 @@ Lus dans leur code et leur documentation, pas encore reproduits ici.
 - Une fenêtre Chromium entièrement couverte cesse de se dessiner : sa miniature devient noire.
 - Dialogues : l'original reste vivant hors écran, reconnu par les identifiants de ses contrôles et non par son titre.
   Le nôtre lui répond avec `SendMessageTimeout` ; sans réponse, l'original revient.
+- Capture pour le verre (WacOS) : limiter le rythme et le nombre de tampons, ignorer les images hors du verre, fermer la
+  capture sur un fil à part (blocage mutuel avec D3D), réessayer si elle reste muette après le démarrage du PC.
 - DLL : un nom de fichier fixe et un bloc VERSIONINFO. Une copie au nom aléatoire a été signalée par Defender.
 
 Pour les relire, cloner hors du dépôt (dossier temporaire) avec `git clone --depth 1 <adresse>`.

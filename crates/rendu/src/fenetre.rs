@@ -15,8 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, IDC_ARROW,
     LoadCursorW, RegisterClassExW, SPI_SETHIGHCONTRAST, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
     SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_CLOSE,
-    WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::Vector2;
@@ -95,7 +95,7 @@ pub struct Fenetre {
 impl Fenetre {
     /// Crée la fenêtre. `titre` ne s'affiche pas, il sert aux lecteurs d'écran.
     ///
-    /// `changement` est signalé quand l'échelle ou le contraste élevé change.
+    /// `changement` est signalé quand l'échelle, le contraste élevé ou la disposition des écrans change.
     ///
     /// # Errors
     /// Windows refuse la fenêtre ou sa cible de composition.
@@ -233,7 +233,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
         // La fenêtre appartient à `Fenetre` : personne d'autre ne la ferme.
         WM_CLOSE => LRESULT(0),
         _ => {
-            if message == WM_SETTINGCHANGE && w.0 == SPI_SETHIGHCONTRAST.0 as usize {
+            if message == WM_DISPLAYCHANGE
+                || message == WM_SETTINGCHANGE && w.0 == SPI_SETHIGHCONTRAST.0 as usize
+            {
                 signaler(hwnd);
             }
             // SAFETY: paramètres reçus de Windows, transmis tels quels.
